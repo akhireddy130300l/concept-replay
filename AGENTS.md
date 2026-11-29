@@ -9,3 +9,4 @@
 - Stock test reports use preview mode, which skips swing-run persistence and training/outcome writes so testing cannot replace live picks or affect training.
 - Shadow model display candidates require fresh dated market snapshots and minimum price/liquidity checks; display filtering must not change rule-based stock selection or trade levels.
 - Model performance reads predictions only for displayed active versions and paginates with stable ID ordering, so Data API row caps and retired models cannot truncate dashboard counts.
+- Model trade detail and consensus are authenticated, feature-access-gated read-only automation actions; consensus counts distinct algorithms excluding ensembles, and trade prices/progress use stored outcome evidence rather than invented market data.

@@ -1,7 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { BarChart3, RefreshCw } from "lucide-react";
+import { useState } from "react";
+import { ArrowRight, BarChart3, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { ModelTradeDrawer } from "@/components/ModelTradeDrawer";
+import { ConsensusPicksStrip } from "@/components/ConsensusPicksStrip";
 
 interface ModelSummary {
   modelVersionId: string;
@@ -22,6 +25,7 @@ const pct = (value: number | null, digits = 1) => value === null ? "Not scored y
 const ret = (value: number | null) => value === null ? "Not scored yet" : `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
 
 export function ModelPerformanceCard() {
+  const [selectedModel, setSelectedModel] = useState<ModelSummary | null>(null);
   const query = useQuery({
     queryKey: ["model-performance"],
     queryFn: async () => {
@@ -51,6 +55,7 @@ export function ModelPerformanceCard() {
           <RefreshCw className={`h-3.5 w-3.5 ${query.isFetching ? "animate-spin" : ""}`} />
         </Button>
       </div>
+      {!query.isPending && !query.isError && Boolean(models?.length) && <ConsensusPicksStrip />}
       {query.isPending ? (
         <div className="surface-panel p-5 text-sm text-muted-foreground">Loading model results…</div>
       ) : query.isError ? (
@@ -81,10 +86,12 @@ export function ModelPerformanceCard() {
               <p className="mt-3 pt-2.5 border-t border-border/50 text-[11px] text-muted-foreground">
                 {m.scored} scored · {m.pending} pending of {m.predictions} predictions
               </p>
+              <Button variant="ghost" className="mt-2 h-8 justify-between px-0 text-xs text-primary" aria-label={`View picks for ${m.algorithm.replace(/_/g, " ")}`} onClick={() => setSelectedModel(m)}>View picks<ArrowRight className="h-3.5 w-3.5" /></Button>
             </article>
           ))}
         </div>
       )}
+      {selectedModel && <ModelTradeDrawer key={selectedModel.modelVersionId} model={selectedModel} onClose={() => setSelectedModel(null)} />}
     </section>
   );
 }

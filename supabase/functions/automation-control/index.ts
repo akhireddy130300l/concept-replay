@@ -4,10 +4,13 @@ import { z } from "npm:zod@3";
 import { classifyGate } from "../_shared/speaking-gate.ts";
 import { testDeliveryKey, testCooldownRemaining } from "../_shared/automation-policy.ts";
 import { loadModelPredictions, summarizeModelPerformance } from "../_shared/model-performance.ts";
+import { summarizeConsensus, type ConsensusPrediction } from "../_shared/model-trades.ts";
 
 const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("status"), timezone: z.string().max(100) }).strict(),
   z.object({ action: z.literal("model-performance") }).strict(),
+  z.object({ action: z.literal("model-predictions-detail"), modelVersionId: z.string().uuid(), status: z.enum(["all", "pending", "scored"]).default("all"), offset: z.number().int().min(0).max(100000).default(0), limit: z.number().int().min(1).max(50).default(50) }).strict(),
+  z.object({ action: z.literal("model-consensus") }).strict(),
   z.object({ action: z.literal("test"), kind: z.enum(["stock", "english"]), request_id: z.string().uuid() }).strict(),
 ]);
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -63,6 +66,46 @@ Deno.serve(async (req) => {
         swing = results[1].data; training = results[2].data; model = results[3].data?.model_versions ?? null; prediction = results[3].data;
       }
       return json({ enabled: Boolean(access?.enabled), english, speaking: { required: speaking.data?.require_speaking_for_stock ?? true, completedToday: speaking.data?.last_completed_date === today, gate: classifyGate({ gateStartedAt: speaking.data?.speaking_gate_started_at ?? null, lastCompletedDate: speaking.data?.last_completed_date ?? null, requireSpeaking: speaking.data?.require_speaking_for_stock ?? true }) }, stock: { lastSent: deliveries.data?.find(d => d.kind === "stock" && !d.is_test && d.status === "sent")?.sent_at ?? null, nextRun: stockTopics[0]?.next_revision_date ?? null, topPick: swing?.selected_ticker ?? null }, ml: { training, model, prediction: prediction && prediction.prediction_date === eastern ? prediction : null }, cooldowns: Object.fromEntries((cooldowns.data ?? []).map(c => [c.kind, testCooldownRemaining(c.requested_at)])), lastTests: (deliveries.data ?? []).filter(d => d.is_test).slice(0, 2) });
+    }
+    if (body.action === "model-predictions-detail" || body.action === "model-consensus") {
+      if (!access?.enabled) return json({ error: "Stock access is not enabled for this account" }, 403);
+      const versions = await admin.from("model_versions").select("id,algorithm,status").in("status", ["live", "candidate"]).order("created_at", { ascending: false }).limit(20);
+      if (versions.error) throw versions.error;
+      const models = versions.data ?? [];
+      if (body.action === "model-consensus") {
+        const ids = models.map(m => m.id);
+        if (!ids.length) return json({ date: null, picks: [] });
+        const latest = await admin.from("prediction_history").select("prediction_date").in("model_version_id", ids).not("prediction_date", "is", null).order("prediction_date", { ascending: false }).limit(1).maybeSingle();
+        if (latest.error) throw latest.error;
+        const date = latest.data?.prediction_date;
+        if (!date) return json({ date: null, picks: [] });
+        const rows: ConsensusPrediction[] = [];
+        for (let from = 0; ; from += 1000) {
+          const page = await admin.from("prediction_history").select("id,ticker,model_version_id,predicted_probability").in("model_version_id", ids).eq("prediction_date", date).order("id").range(from, from + 999);
+          if (page.error) throw page.error;
+          rows.push(...(page.data ?? []));
+          if ((page.data?.length ?? 0) < 1000) break;
+        }
+        return json({ date, picks: summarizeConsensus(models, rows) });
+      }
+      if (!models.some(m => m.id === body.modelVersionId)) return json({ error: "Active model not found" }, 404);
+      let request = admin.from("prediction_history").select("id,ticker,prediction_date,predicted_at,predicted_probability,actual_label,actual_return,actual_label_at,training_example_id,mode", { count: "exact" }).eq("model_version_id", body.modelVersionId);
+      if (body.status === "pending") request = request.is("actual_label", null);
+      if (body.status === "scored") request = request.not("actual_label", "is", null);
+      const page = await request.order("prediction_date", { ascending: false }).order("id").range(body.offset, body.offset + body.limit - 1);
+      if (page.error) throw page.error;
+      const exampleIds = [...new Set((page.data ?? []).map(r => r.training_example_id).filter((id): id is string => Boolean(id)))];
+      const evidence = new Map<string, { sessions_elapsed: number | null; price_at_check: number | null; current_price: number | null; outcome_10_session: number | null }>();
+      if (exampleIds.length) {
+        // Only stored ten-session outcome rows are evidence of entry/exit prices.
+        const outcomes = await admin.from("swing_training_outcomes").select("training_example_id,sessions_elapsed,price_at_check,current_price,outcome_10_session").in("training_example_id", exampleIds).not("outcome_10_session", "is", null).order("id");
+        if (outcomes.error) throw outcomes.error;
+        for (const row of outcomes.data ?? []) if (!evidence.has(row.training_example_id)) evidence.set(row.training_example_id, row);
+      }
+      return json({ total: page.count ?? 0, offset: body.offset, limit: body.limit, picks: (page.data ?? []).map(row => {
+        const outcome = row.training_example_id ? evidence.get(row.training_example_id) : undefined;
+        return { id: row.id, ticker: row.ticker, date: row.prediction_date, predictedAt: row.predicted_at, probability: row.predicted_probability, label: row.actual_label, returnPct: row.actual_return, scoredAt: row.actual_label_at, mode: row.mode, sessionsElapsed: row.actual_label !== null ? 10 : null, entryPrice: outcome?.price_at_check ?? null, exitPrice: row.actual_label !== null ? outcome?.current_price ?? null : null };
+      }) });
     }
     if (body.action === "model-performance") {
       if (!access?.enabled) return json({ error: "Stock and English access is not enabled for this account" }, 403);
