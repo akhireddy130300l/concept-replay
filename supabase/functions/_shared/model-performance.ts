@@ -12,6 +12,21 @@ export interface PredictionOutcomeRow {
   actual_return: number | null;
 }
 
+// Keep requests within the Data API row limit; never return partial counts.
+export async function loadModelPredictions(
+  modelIds: string[],
+  fetchPage: (modelIds: string[], from: number, to: number) => Promise<PredictionOutcomeRow[]>,
+): Promise<PredictionOutcomeRow[]> {
+  if (modelIds.length === 0) return [];
+  const pageSize = 1000;
+  const rows: PredictionOutcomeRow[] = [];
+  for (let from = 0; ; from += pageSize) {
+    const page = await fetchPage(modelIds, from, from + pageSize - 1);
+    rows.push(...page);
+    if (page.length < pageSize) return rows;
+  }
+}
+
 export interface ModelPerformanceSummary {
   modelVersionId: string;
   algorithm: string;

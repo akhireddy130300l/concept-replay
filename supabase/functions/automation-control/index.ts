@@ -3,7 +3,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import { classifyGate } from "../_shared/speaking-gate.ts";
 import { testDeliveryKey, testCooldownRemaining } from "../_shared/automation-policy.ts";
-import { summarizeModelPerformance } from "../_shared/model-performance.ts";
+import { loadModelPredictions, summarizeModelPerformance } from "../_shared/model-performance.ts";
 
 const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("status"), timezone: z.string().max(100) }).strict(),
@@ -66,13 +66,19 @@ Deno.serve(async (req) => {
     }
     if (body.action === "model-performance") {
       if (!access?.enabled) return json({ error: "Stock and English access is not enabled for this account" }, 403);
-      const [versions, predictions] = await Promise.all([
-        admin.from("model_versions").select("id,algorithm,version,status,metrics").in("status", ["live", "candidate"]).order("created_at", { ascending: false }).limit(20),
-        admin.from("prediction_history").select("model_version_id,actual_label,actual_return").not("model_version_id", "is", null).limit(5000),
-      ]);
+      const versions = await admin.from("model_versions").select("id,algorithm,version,status,metrics").in("status", ["live", "candidate"]).order("created_at", { ascending: false }).limit(20);
       if (versions.error) throw versions.error;
-      if (predictions.error) throw predictions.error;
-      return json({ models: summarizeModelPerformance(versions.data ?? [], predictions.data ?? []) });
+      const models = versions.data ?? [];
+      const predictions = await loadModelPredictions(models.map(model => model.id), async (ids, from, to) => {
+        const page = await admin.from("prediction_history")
+          .select("model_version_id,actual_label,actual_return")
+          .in("model_version_id", ids)
+          .order("id", { ascending: true })
+          .range(from, to);
+        if (page.error) throw page.error;
+        return page.data ?? [];
+      });
+      return json({ models: summarizeModelPerformance(models, predictions) });
     }
     if (!access?.enabled) return json({ error: "Stock and English access is not enabled for this account" }, 403);
     const deliveryKey = testDeliveryKey(userId, body.kind, body.request_id);

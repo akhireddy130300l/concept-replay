@@ -1,10 +1,44 @@
 import { describe, expect, it } from "vitest";
-import { summarizeModelPerformance } from "../../../supabase/functions/_shared/model-performance";
+import { loadModelPredictions, summarizeModelPerformance } from "../../../supabase/functions/_shared/model-performance";
 
 const versions = [
   { id: "v1", algorithm: "balanced_random_forest", version: "brf-1", status: "candidate", metrics: { test: { roc_auc: 0.478 } } },
   { id: "v2", algorithm: "lightgbm", version: "lgbm-1", status: "candidate", metrics: { test: { roc_auc: 0.61 } } },
 ];
+
+describe("loadModelPredictions", () => {
+  it("counts all 581 predictions for each of ten active models beyond both old row limits", async () => {
+    const active = Array.from({ length: 10 }, (_, i) => ({ ...versions[0], id: `active-${i}` }));
+    const stored = [
+      ...Array.from({ length: 5000 }, () => ({ model_version_id: "retired", actual_label: null, actual_return: null })),
+      ...active.flatMap(model => Array.from({ length: 581 }, () => ({ model_version_id: model.id, actual_label: null, actual_return: null }))),
+    ];
+    const ranges: number[][] = [];
+    const predictions = await loadModelPredictions(active.map(m => m.id), async (ids, from, to) => {
+      ranges.push([from, to]);
+      return stored.filter(p => ids.includes(p.model_version_id)).slice(from, to + 1);
+    });
+    expect(ranges).toEqual([[0, 999], [1000, 1999], [2000, 2999], [3000, 3999], [4000, 4999], [5000, 5999]]);
+    const result = summarizeModelPerformance(active, predictions);
+    expect(result).toHaveLength(10);
+    for (const model of result) {
+      expect(model.predictions).toBe(581);
+      expect(model.pending).toBe(581);
+      expect(model.scored).toBe(0);
+    }
+  });
+
+  it("skips fetching when there are no active models", async () => {
+    expect(await loadModelPredictions([], async () => { throw new Error("Must not fetch"); })).toEqual([]);
+  });
+
+  it("rejects page errors rather than showing incomplete counts", async () => {
+    await expect(loadModelPredictions(["v1"], async (_, from) => {
+      if (from > 0) throw new Error("Page unavailable");
+      return Array.from({ length: 1000 }, () => ({ model_version_id: "v1", actual_label: null, actual_return: null }));
+    })).rejects.toThrow("Page unavailable");
+  });
+});
 
 describe("summarizeModelPerformance", () => {
   it("computes win rate, average return and ROC AUC per model", () => {
