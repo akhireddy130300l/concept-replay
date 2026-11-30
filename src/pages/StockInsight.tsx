@@ -1,12 +1,13 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useRef, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   ExternalLink, RefreshCw, AlertTriangle, ShieldAlert, CheckCircle2, Loader2, Circle,
-  LineChart, Info,
+  LineChart, Info, Search,
 } from "lucide-react";
 
 import { StockResearchLayout } from "@/components/layouts/StockResearchLayout";
@@ -51,6 +52,8 @@ const StockInsight = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<number | null>(null);
+  const [tickerInput, setTickerInput] = useState(ticker);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const [stepIdx, setStepIdx] = useState(0);
   const [slow, setSlow] = useState<"none" | "wait" | "very">("none");
@@ -121,19 +124,38 @@ const StockInsight = () => {
     }
   }, [ticker]);
 
-  // Single fetch on mount — no auth-gate. Cached insights are available anonymously.
+  // Fetch when a valid ticker is supplied. The menu entry intentionally opens
+  // a search instead of failing because no ticker was included in the URL.
   useEffect(() => {
+    setTickerInput(ticker);
+    setFormError(null);
     if (!ticker) {
-      setError("Invalid ticker symbol.");
       setLoading(false);
+      setError(rawTicker ? "Invalid ticker symbol." : null);
+      setInsight(null);
       return;
     }
     void fetchInsight(false);
-  }, [ticker, fetchInsight]);
+  }, [ticker, rawTicker, fetchInsight]);
 
   const handleRefresh = () => {
     if (refreshing || loading || inflight.current) return;
     void fetchInsight(true);
+  };
+
+  const handleTickerSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const nextTicker = tickerInput.toUpperCase().trim();
+    if (!TICKER_RE.test(nextTicker)) {
+      setFormError("Enter a valid US stock ticker, such as NVDA or AAPL.");
+      return;
+    }
+    setFormError(null);
+    if (nextTicker === ticker) {
+      if (!loading && !refreshing) void fetchInsight(false);
+      return;
+    }
+    navigate(`/stock-insight?ticker=${encodeURIComponent(nextTicker)}`);
   };
 
   const busy = loading || refreshing;
@@ -160,8 +182,60 @@ const StockInsight = () => {
         </Button>
       </div>
 
+      <Card className="mb-4 border-border/70 bg-card/80">
+        <CardContent className="p-4 sm:p-5">
+          <form onSubmit={handleTickerSubmit} className="flex flex-col sm:flex-row gap-3 sm:items-end">
+            <div className="flex-1">
+              <label htmlFor="stock-ticker" className="mb-2 block text-sm font-medium">
+                Stock ticker
+              </label>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="stock-ticker"
+                  value={tickerInput}
+                  onChange={(event) => {
+                    setTickerInput(event.target.value.toUpperCase());
+                    setFormError(null);
+                  }}
+                  placeholder="e.g. NVDA or AAPL"
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  maxLength={10}
+                  className="pl-9 uppercase"
+                  aria-describedby={formError ? "stock-ticker-error" : undefined}
+                  aria-invalid={!!formError}
+                />
+              </div>
+            </div>
+            <Button type="submit" disabled={busy} className="gap-2">
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+              View insight
+            </Button>
+          </form>
+          {formError && <p id="stock-ticker-error" className="mt-2 text-sm text-destructive">{formError}</p>}
+          {!ticker && !error && (
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              <span>Try a popular stock:</span>
+              {["NVDA", "AAPL", "MSFT"].map((symbol) => (
+                <Button
+                  key={symbol}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 px-2.5 text-xs"
+                  onClick={() => navigate(`/stock-insight?ticker=${symbol}`)}
+                >
+                  {symbol}
+                </Button>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       <div className="space-y-4">
-        {busy && (
+        {busy && ticker && (
           <LoadingCard ticker={ticker} stepIdx={stepIdx} slow={slow} refreshing={refreshing} source={source} />
         )}
 
