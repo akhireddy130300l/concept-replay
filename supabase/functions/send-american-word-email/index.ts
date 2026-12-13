@@ -10,6 +10,7 @@ import { z } from "npm:zod@3";
 import { testDeliveryKey } from "../_shared/automation-policy.ts";
 import { sendRecordedEmail } from "../_shared/recorded-email.ts";
 import { easternLearningTime, FIRST_ENGLISH_HOUR, hasLegacyLearningDay } from "../_shared/english-schedule.ts";
+import { EMAIL_CONTENT_LIMITS, renderEnglishEmail } from "./email-template.ts";
 
 type SavedItem = Item & { id: string; sent_for: string; et_hour: number; kind: string; review_of: string | null };
 
@@ -20,7 +21,6 @@ const cors = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 type Item = { word: string; pronunciation: string; meaning: string; sentence: string; situation?: string };
 
@@ -55,7 +55,7 @@ async function generate(used: string[], themeIdx: number): Promise<Item[]> {
   const theme = THEMES[((themeIdx % THEMES.length) + THEMES.length) % THEMES.length];
   const prompt = `Give 12 different everyday American English words or short phrases a native speaker would really say while ${theme}.
 Focus on natural conversational phrasing native speakers actually say daily, not textbook words or overused slang (avoid "cool", "dude", "awesome", "gonna", "totally", "like", "basically").
-For each: a one-sentence "situation" written to the learner in second person describing the moment and what they want to express WITHOUT revealing the phrase (e.g. "You're leaving work early and want to tell your coworker you're done for the day."), the word, how Americans actually pronounce it in relaxed casual speech (simple respelling with stressed syllable in CAPS, e.g. "water" -> "WAH-der", "going to" -> "GUN-nuh"), a short plain meaning, and one natural everyday sentence an American would say using it.
+For each: a tiny "situation" recall cue of at most ${EMAIL_CONTENT_LIMITS.situation} words WITHOUT revealing the phrase (e.g. "Help pay for a cake?"), a word or phrase of at most ${EMAIL_CONTENT_LIMITS.word} words, how Americans actually pronounce it in relaxed casual speech (simple respelling with stressed syllable in CAPS, at most ${EMAIL_CONTENT_LIMITS.pronunciation} words, e.g. "water" -> "WAH-der"), a plain meaning of at most ${EMAIL_CONTENT_LIMITS.meaning} words, and one COMPLETE natural everyday sentence of at most ${EMAIL_CONTENT_LIMITS.sentence} words using it. Keep the email's learning content under 40 words. No explanations, stories, or extra instructions.
 Every sentence must be fresh and different. Do NOT use any of these already-used words: ${used.slice(-1500).join(", ") || "(none)"}.`;
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(Deno.env.get("GEMINI_API_KEY") ?? "")}`, {
     method: "POST",
@@ -78,7 +78,7 @@ Every sentence must be fresh and different. Do NOT use any of these already-used
 async function reviewGen(p: Item, themeIdx: number): Promise<{ situation: string; sentence: string }[]> {
   const theme = THEMES[((themeIdx % THEMES.length) + THEMES.length) % THEMES.length];
   const prompt = `The learner already studied the American English phrase "${p.word}" (${p.meaning}). Old example: "${p.sentence}".
-Write 4 options. Each has a "situation": one second-person sentence describing a NEW real moment while ${theme} where an American would naturally say "${p.word}", WITHOUT revealing the phrase. And a "sentence": a fresh natural thing an American would say there using "${p.word}" exactly. Never reuse the old example.`;
+Write 4 options. Each has a "situation": a tiny recall cue of at most ${EMAIL_CONTENT_LIMITS.situation} words describing a NEW real moment while ${theme}, WITHOUT revealing the phrase. And a "sentence": one COMPLETE fresh natural sentence of at most ${EMAIL_CONTENT_LIMITS.sentence} words using "${p.word}" exactly. Never reuse the old example. No explanations, stories, or extra instructions.`;
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(Deno.env.get("GEMINI_API_KEY") ?? "")}`, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -110,26 +110,6 @@ async function speak(it: Item): Promise<Uint8Array> {
   w(0, "RIFF"); h.setUint32(4, 36 + pcm.length, true); w(8, "WAVE"); w(12, "fmt "); h.setUint32(16, 16, true); h.setUint16(20, 1, true); h.setUint16(22, 1, true);
   h.setUint32(24, 24000, true); h.setUint32(28, 48000, true); h.setUint16(32, 2, true); h.setUint16(34, 16, true); w(36, "data"); h.setUint32(40, pcm.length, true);
   const out = new Uint8Array(44 + pcm.length); out.set(new Uint8Array(h.buffer)); out.set(pcm, 44); return out;
-}
-
-function render(it: Item, hourLabel: string, audioUrl: string | null, kind: string, hour: number) {
-  return `<!doctype html><html><body style="margin:0;padding:0;background:#f3f4f6;font-family:Arial,Helvetica,sans-serif;">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f4f6;padding:24px 0;"><tr><td align="center">
-<table role="presentation" width="560" cellspacing="0" cellpadding="0" style="max-width:560px;width:100%;background:#ffffff;border-radius:16px;padding:28px;"><tr><td>
-<div style="font-size:12px;text-transform:uppercase;color:#0891b2;font-weight:700;">${kind === "new" ? "New American expression" : hour === FIRST_ENGLISH_HOUR ? "Afternoon recall challenge" : hour >= 20 ? "Try it in a new situation" : "Spaced recall"} · ${esc(hourLabel)}</div>
-<div style="font-size:22px;font-weight:700;color:#0f172a;margin:18px 0 12px;">What would you say?</div>
-<div style="font-size:18px;line-height:1.6;color:#334155;">${esc(it.situation || "Think of a natural American way to express this idea: " + it.meaning)}</div>
-<p style="color:#0891b2;font-weight:700;">Say your answer out loud before scrolling down.</p>
-<p style="font-size:13px;color:#64748b;margin-bottom:64px;">Missed an earlier email? No catch-up needed. Start here.</p>
-<div style="border-top:1px solid #cbd5e1;padding-top:24px;">
-<div style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;">One natural way to say it</div>
-<div style="font-size:30px;font-weight:700;color:#0f172a;margin:10px 0 4px;">${esc(it.word)}</div>
-<div style="font-size:18px;color:#0891b2;font-weight:700;margin-bottom:6px;">Say it: ${esc(it.pronunciation)}</div>
-<div style="font-size:14px;color:#475569;margin-bottom:18px;">${esc(it.meaning)}</div>
-<div style="font-size:18px;line-height:1.5;color:#0f172a;margin-bottom:18px;">&ldquo;${esc(it.sentence)}&rdquo;</div>
-${audioUrl ? `<a href="${esc(audioUrl)}" style="display:inline-block;background:#0891b2;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:8px;font-size:15px;">&#9654; Hear it like a real American</a>` : ""}
-<p style="font-size:14px;color:#334155;">Now say your own sentence using this expression, without reading the example.</p></div>
-</td></tr></table></td></tr></table></body></html>`;
 }
 
 Deno.serve(async (req) => {
@@ -222,7 +202,7 @@ Deno.serve(async (req) => {
         if (!c?.word || !c?.sentence || !c?.pronunciation || !c?.meaning || !c?.situation || (introduce && usedKeys.has(c.word.trim().toLowerCase()))) continue;
         if (c.situation.toLowerCase().includes(c.word.toLowerCase())) continue;
         if (!introduce && !c.sentence.toLowerCase().includes(c.word.toLowerCase())) continue;
-        if (body.dry_run) return json({ ok: true, dry_run: true, date, hour, kind, review_of: parent?.id ?? null, word: c.word, situation: c.situation, sentence: c.sentence, html: render(c, `${((hour + 11) % 12) + 1}${hour === FIRST_ENGLISH_HOUR ? ":10" : ":00"} ${hour < 12 ? "AM" : "PM"} ET`, null, kind, hour), delivered: false });
+        if (body.dry_run) return json({ ok: true, dry_run: true, date, hour, kind, review_of: parent?.id ?? null, word: c.word, situation: c.situation, sentence: c.sentence, html: renderEnglishEmail(c, `${((hour + 11) % 12) + 1}${hour === FIRST_ENGLISH_HOUR ? ":10" : ":00"} ${hour < 12 ? "AM" : "PM"} ET`, null, kind), delivered: false });
         const { data, error } = await admin.from("american_word_emails").insert({ word: c.word.trim(), pronunciation: c.pronunciation, meaning: c.meaning, sentence: c.sentence.trim(), situation: c.situation.trim(), kind, review_of: introduce ? null : parent?.id, sent_for: date, et_hour: hour }).select("id").single();
         if (!error) { row = { id: data.id, sent_ok: false }; item = c; break outer; }
         if (error.code === "23505" && error.message.includes("sent_for")) return json({ skipped: "concurrent_run" });
@@ -251,9 +231,8 @@ Deno.serve(async (req) => {
   } catch (e) { console.log(JSON.stringify({ phase: "word_audio", error: String(e).slice(0, 200) })); }
 
   const hourLabel = `${((hour + 11) % 12) + 1}${hour === FIRST_ENGLISH_HOUR ? ":10" : ":00"} ${hour < 12 ? "AM" : "PM"} ET`;
-  const label = kind === "new" ? "New American expression" : hour === FIRST_ENGLISH_HOUR ? "Afternoon recall challenge" : hour >= 20 ? "Try it in a new situation" : "Spaced recall challenge";
-  const subject = `${testRow ? "[TEST] " : ""}${label}: what would you say? (${hourLabel})`;
-  const html = render(item, hourLabel, audioUrl, kind, hour);
+  const subject = `${testRow ? "[TEST] " : ""}${kind === "new" ? item.word : "Recall"} · ${hourLabel}`;
+  const html = renderEnglishEmail(item, hourLabel, audioUrl, kind);
   for (const recipient of recipients) {
     await sendRecordedEmail(admin, { userId: recipient.user_id, kind: "english", isTest: Boolean(testRow),
       key: testRow ? testDeliveryKey(recipient.user_id, "english", body.test_request_id ?? testRow) : `american-learning-${date}-${hour}-${recipient.user_id}`,

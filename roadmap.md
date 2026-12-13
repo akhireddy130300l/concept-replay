@@ -14,3 +14,5 @@
 - [x] Shift all nine English emails and recap to the evening timetable, retain catch-up and deduplication, test Eastern-day rollover, deploy and verify schedules; 82 tests passed. Next scheduled inbox delivery has not yet been observed.
 - [ ] Add read-only model trade inspector with paginated pending/scored picks and stored market outcomes
 - [ ] Add latest-snapshot independent-model consensus picks; test, deploy and verify phone/desktop
+- [ ] Shorten English emails with existing audio; test, preview, deploy and verify a test delivery
+- [ ] Partner-money accountability and practice panel — blocked pending a service explicitly approving commitment-related personal transfers; Stripe's policy prohibits peer-to-peer transfers
