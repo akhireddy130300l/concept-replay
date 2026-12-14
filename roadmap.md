@@ -16,3 +16,7 @@
 - [ ] Add latest-snapshot independent-model consensus picks; test, deploy and verify phone/desktop
 - [ ] Shorten English emails with existing audio; test, preview, deploy and verify a test delivery
 - [ ] Partner-money accountability and practice panel — blocked pending a service explicitly approving commitment-related personal transfers; Stripe's policy prohibits peer-to-peer transfers
+- [x] Add secure latest-delivered English phrase endpoint without generation or delivery writes; deployed, rejects missing/invalid sessions and accounts without feature access
+- [x] Add silent-first missing-word practice, optional dictation/audio, and honest iPhone setup instructions
+- [x] Test recall rules, deploy endpoint, verify desktop/mobile and protected access; 21 tests passed, browser sample-data recall/voice fallback verified
+- [ ] Verify real recipient phrase/audio and iPhone Instagram automation — waits for owner sign-in and physical iPhone check; no preview owner session is available

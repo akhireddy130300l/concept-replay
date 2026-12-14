@@ -2,6 +2,7 @@ import { ReactNode, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   Brain,
+  Keyboard,
   LayoutDashboard,
   Compass,
   Mic,
@@ -32,6 +33,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Start Today", shortLabel: "Start", path: "/start-today", icon: Compass, primaryTab: true },
   { label: "Speaking Gym", shortLabel: "Speak", path: "/speaking-gym", icon: Mic, primaryTab: true },
   { label: "American Shadow", shortLabel: "Shadow", path: "/american-shadow", icon: Headphones, primaryTab: true },
+  { label: "Quick English", shortLabel: "English", path: "/english-quick-practice", icon: Keyboard },
   { label: "Stock Insight", shortLabel: "Stocks", path: "/stock-insight", icon: LineChart },
   { label: "ML Training", shortLabel: "ML Lab", path: "/ml-training", icon: Cpu },
   ...(FEATURE_PORTFOLIO_AGENT
