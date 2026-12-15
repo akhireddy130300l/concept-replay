@@ -119,6 +119,14 @@ function RecallCard({ challenge }: { challenge: Challenge }) {
 }
 
 export default function EnglishQuickPractice() {
+  const [darkMode, setDarkMode] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
+  useEffect(() => {
+    const preference = window.matchMedia("(prefers-color-scheme: dark)");
+    const updateTheme = () => setDarkMode(preference.matches);
+    updateTheme();
+    preference.addEventListener("change", updateTheme);
+    return () => preference.removeEventListener("change", updateTheme);
+  }, []);
   const session = useQuery({ queryKey: ["quick-practice-session"], queryFn: async () => {
     const { data, error } = await supabase.auth.getSession(); if (error) throw error; return data.session;
   }, retry: false });
@@ -127,7 +135,7 @@ export default function EnglishQuickPractice() {
   const [copied, setCopied] = useState(false);
   useEffect(() => { document.title = "Quick English — Concept Replay"; }, []);
   const practiceUrl = `${window.location.origin}/english-quick-practice`;
-  return <AppShell><div className="mx-auto max-w-2xl">
+  return <AppShell themeClass={darkMode ? "dark [color-scheme:dark]" : "[color-scheme:light]"}><div className="mx-auto max-w-2xl">
     <PageHeader eyebrow="A tiny pause. A real sound recall." title="Quick English" subtitle="Put the American sound pieces in order. Silent and public-friendly." />
     <div className="space-y-5">
       {session.isPending && <p role="status">Checking sign-in…</p>}
