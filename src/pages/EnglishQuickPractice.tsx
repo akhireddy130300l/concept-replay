@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { FunctionsHttpError } from "@supabase/supabase-js";
@@ -7,15 +7,13 @@ import { AppShell } from "@/components/layouts/AppShell";
 import { PageHeader } from "@/components/layouts/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Check, Headphones, Keyboard, Mic, ShieldCheck, VolumeX } from "lucide-react";
-import { isPracticeAnswer } from "../../supabase/functions/_shared/english-quick-practice";
+import { Check, Headphones, Keyboard, RotateCcw, ShieldCheck, VolumeX } from "lucide-react";
+import { buildPhoneticTiles, isPhoneticAnswer } from "@/lib/phoneticPractice";
 
 type Challenge = { id: string; phrase: string; hint: string; pronunciation: string; prompt: string | null;
   sentence: string; deliveredAt: string; learningDate: string; isPreviousDay: boolean; audioUrl: string | null };
-type Recognition = { lang: string; continuous: boolean; interimResults: boolean; start: () => void; abort: () => void;
-  onresult: (event: { results: { [index: number]: { [index: number]: { transcript: string } } } }) => void;
-  onerror: (event: { error: string }) => void; onend: () => void };
-type SpeechWindow = Window & { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
+
+const UNLOCK_SHORTCUT_URL = "shortcuts://run-shortcut?name=UnlockInstagram";
 
 async function loadChallenge(): Promise<Challenge | null> {
   const { data, error } = await supabase.functions.invoke("english-quick-practice", { body: { action: "latest" } });
@@ -26,63 +24,80 @@ async function loadChallenge(): Promise<Challenge | null> {
   }
   return data.challenge;
 }
+
 function RecallCard({ challenge }: { challenge: Challenge }) {
-  const [answer, setAnswer] = useState("");
+  const tiles = useMemo(() => buildPhoneticTiles(challenge.pronunciation), [challenge.pronunciation]);
+  const tileById = useMemo(() => new Map(tiles.map(tile => [tile.id, tile])), [tiles]);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [attempts, setAttempts] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [complete, setComplete] = useState(false);
   const [message, setMessage] = useState("");
-  const [listening, setListening] = useState(false);
-  const speech = useRef<Recognition | null>(null);
-  const supported = Boolean((window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition);
-  useEffect(() => {
-    const stop = () => { if (document.hidden) { speech.current?.abort(); setListening(false); } };
-    document.addEventListener("visibilitychange", stop);
-    return () => { document.removeEventListener("visibilitychange", stop); speech.current?.abort(); };
-  }, []);
-  const dictate = () => {
-    if (listening) { speech.current?.abort(); setListening(false); return; }
-    const Ctor = (window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition;
-    if (!Ctor) return;
-    const recognition = new Ctor(); speech.current = recognition;
-    recognition.lang = "en-US"; recognition.continuous = false; recognition.interimResults = false;
-    recognition.onresult = event => { setAnswer(event.results[0][0].transcript.slice(0, 255)); setMessage("Check the transcript, then check your answer."); };
-    recognition.onerror = () => { setMessage("Voice input is unavailable. Type instead, or use your keyboard microphone."); setListening(false); };
-    recognition.onend = () => setListening(false);
-    try { recognition.start(); setListening(true); setMessage("Listening… say only the missing phrase."); }
-    catch { setMessage("Could not start voice input. You can still type."); setListening(false); }
+
+  const launchUnlockShortcut = () => { window.location.assign(UNLOCK_SHORTCUT_URL); };
+  const addTile = (id: number) => {
+    setSelectedIds(current => current.includes(id) ? current : [...current, id]);
+    setMessage("");
+  };
+  const removeTile = (id: number) => {
+    setSelectedIds(current => current.filter(selectedId => selectedId !== id));
+    setMessage("");
   };
   const check = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!answer.trim()) return;
-    speech.current?.abort(); setListening(false);
-    if (isPracticeAnswer(answer, challenge.phrase)) {
-      setComplete(true); setMessage(revealed ? "Reviewed — nice work." : "Recalled — nice work.");
+    if (selectedIds.length !== tiles.length) {
+      setMessage("Use every sound piece before checking.");
+      return;
+    }
+    if (isPhoneticAnswer(selectedIds, challenge.pronunciation)) {
+      setComplete(true);
+      setMessage(revealed ? "Correct order — nice review." : "Correct order — nice recall.");
+      launchUnlockShortcut();
     } else {
-      const count = attempts + 1; setAttempts(count);
-      if (count >= 2) { setRevealed(true); setMessage("Let’s learn it together. Say or type the phrase shown below."); }
-      else setMessage("Not quite. Try the whole phrase. You can edit a misheard transcript.");
+      const count = attempts + 1;
+      setAttempts(count);
+      setSelectedIds([]);
+      if (count >= 2) setRevealed(true);
+      setMessage(count >= 2
+        ? "Not quite. The full pronunciation is below; arrange the pieces once more."
+        : "Not quite. Try a different sound order.");
     }
   };
-  return <section aria-label="Missing-word practice" className="rounded-3xl border border-border/60 bg-card/80 backdrop-blur-xl p-6 sm:p-8 shadow-xl space-y-6">
+
+  return <section aria-label="Phonetic unscrambling practice" className="rounded-3xl border border-border/60 bg-card/80 backdrop-blur-xl p-6 sm:p-8 shadow-xl space-y-6">
     <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
       <span className="inline-flex items-center gap-2"><VolumeX className="h-4 w-4" /> Silent by default</span>
       <span>{challenge.isPreviousDay ? "Earlier email · review" : "Latest email"}</span>
     </div>
     <div>
-      <p className="text-xs font-semibold tracking-widest uppercase text-primary mb-3">Recall before you scroll</p>
+      <p className="text-xs font-semibold tracking-widest uppercase text-primary mb-3">Build the American sound</p>
       <h2 className="text-2xl sm:text-3xl leading-relaxed font-semibold tracking-tight break-words">{challenge.prompt ?? "Which phrase means this?"}</h2>
       <p className="mt-3 text-sm text-muted-foreground break-words">Hint: {challenge.hint}</p>
     </div>
-    {!complete && <form onSubmit={check} className="space-y-3">
-      <label htmlFor="phrase-answer" className="text-sm font-medium">Missing phrase</label>
-      <Input id="phrase-answer" value={answer} onChange={e => setAnswer(e.target.value)} maxLength={255}
-        autoComplete="off" autoCorrect="off" spellCheck={false} placeholder="Type, or use your keyboard mic" className="h-14 rounded-xl text-base" />
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={!answer.trim()} className="h-12 rounded-xl flex-1"><Check /> Check answer</Button>
-        {supported && <Button type="button" variant="outline" onClick={dictate} className="h-12 rounded-xl"><Mic />{listening ? "Stop listening" : "Use voice"}</Button>}
+    {!complete && <form onSubmit={check} className="space-y-5">
+      <div>
+        <div className="flex items-center justify-between gap-3 mb-2">
+          <span className="text-sm font-medium">Your sound order</span>
+          {selectedIds.length > 0 && <Button type="button" variant="ghost" size="sm" onClick={() => { setSelectedIds([]); setMessage(""); }}><RotateCcw /> Reset</Button>}
+        </div>
+        <div aria-label="Your sound order" className="min-h-20 rounded-2xl border border-border/70 bg-background/50 p-3 flex flex-wrap gap-2 items-center">
+          {selectedIds.length === 0 && <p className="px-2 text-sm text-muted-foreground">Tap the pieces below in the order you say them.</p>}
+          {selectedIds.map(id => {
+            const tile = tileById.get(id);
+            return tile ? <Button key={id} type="button" variant="secondary" onClick={() => removeTile(id)} aria-label={`Remove sound ${tile.text}`} className="h-11 min-w-14 px-4 text-base font-semibold">{tile.text}</Button> : null;
+          })}
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">Tap a selected piece to move it back. CAPITALS carry the stress.</p>
       </div>
-      <p className="text-xs text-muted-foreground">Voice is optional. Nothing records until you ask. Your device or browser may process dictation.</p>
+      <div>
+        <span className="text-sm font-medium">Sound pieces</span>
+        <div aria-label="Available sound pieces" className="mt-2 flex flex-wrap gap-2">
+          {tiles.map(tile => <Button key={tile.id} type="button" variant="outline" onClick={() => addTile(tile.id)} disabled={selectedIds.includes(tile.id)} aria-label={`Add sound ${tile.text}`} className="h-12 min-w-16 px-5 text-lg font-semibold disabled:opacity-20">{tile.text}</Button>)}
+        </div>
+        {tiles.length === 0 && <p role="alert" className="mt-3 text-sm text-muted-foreground">Pronunciation pieces are unavailable for this phrase. Please practice from your original email.</p>}
+      </div>
+      <Button type="submit" disabled={tiles.length === 0 || selectedIds.length !== tiles.length} className="h-12 rounded-xl w-full"><Check /> Check answer</Button>
+      <p className="text-xs text-muted-foreground">No typing, microphone, or new audio generation. A wrong order never opens your unlock Shortcut.</p>
     </form>}
     <div role="status" aria-live="polite" className="text-sm">{message}</div>
     {(revealed || complete) && <div className="rounded-2xl bg-primary/5 border border-primary/20 p-5 space-y-2">
@@ -93,14 +108,16 @@ function RecallCard({ challenge }: { challenge: Challenge }) {
         <audio aria-label="Original sentence audio" controls preload="none" src={challenge.audioUrl} className="w-full" /></div>}
       {!challenge.audioUrl && <p className="text-xs text-muted-foreground">Recording unavailable. You can still practice the phrase.</p>}
     </div>}
-    {complete ? <div className="space-y-2 border-t border-border/50 pt-5">
-      <p className="font-medium flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-primary" /> Practiced for this visit</p>
-      <p className="text-sm text-muted-foreground">Return to Instagram using the app switcher. This avoids opening it again and triggering another check.</p>
-      <p className="text-xs text-muted-foreground">This quick practice does not change your scores, streaks, or stock emails.</p>
-    </div> : <Button variant="ghost" className="text-muted-foreground" onClick={() => { setRevealed(true); setMessage("Read it once, then say or type the phrase."); }}>I’m learning this — show the phrase</Button>}
+    {complete ? <div className="space-y-3 border-t border-border/50 pt-5">
+      <p className="font-medium flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-primary" /> Correct — opening UnlockInstagram</p>
+      <p className="text-sm text-muted-foreground">If your iPhone asks, tap <strong>Open</strong>. Your Shortcut saves the time; this page cannot write practice.txt itself. Open Instagram yourself after it finishes.</p>
+      <Button asChild className="h-12 rounded-xl w-full"><a href={UNLOCK_SHORTCUT_URL}>Open UnlockInstagram again</a></Button>
+      <p className="text-xs text-muted-foreground">If the Shortcut did not run, your unlock time was not saved. This practice does not change scores, streaks, or stock emails.</p>
+    </div> : <Button variant="ghost" className="text-muted-foreground" onClick={() => { setRevealed(true); setMessage("Read the pronunciation once, then arrange its pieces."); }}>I’m learning this — show the phrase</Button>}
     <p className="text-xs text-muted-foreground">Email saved {new Date(challenge.deliveredAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</p>
   </section>;
 }
+
 export default function EnglishQuickPractice() {
   const session = useQuery({ queryKey: ["quick-practice-session"], queryFn: async () => {
     const { data, error } = await supabase.auth.getSession(); if (error) throw error; return data.session;
@@ -111,7 +128,7 @@ export default function EnglishQuickPractice() {
   useEffect(() => { document.title = "Quick English — Concept Replay"; }, []);
   const practiceUrl = `${window.location.origin}/english-quick-practice`;
   return <AppShell><div className="mx-auto max-w-2xl">
-    <PageHeader eyebrow="A tiny pause. A real recall." title="Quick English" subtitle="One missing phrase. Type in public; use voice when you choose." />
+    <PageHeader eyebrow="A tiny pause. A real sound recall." title="Quick English" subtitle="Put the American sound pieces in order. Silent and public-friendly." />
     <div className="space-y-5">
       {session.isPending && <p role="status">Checking sign-in…</p>}
       {session.isError && <p role="alert">Could not check sign-in. Reload this page to try again.</p>}
@@ -127,16 +144,16 @@ export default function EnglishQuickPractice() {
         <summary className="cursor-pointer text-sm font-semibold flex items-center gap-2"><Keyboard className="h-4 w-4" /> Set up Instagram in Shortcuts</summary>
         <div className="mt-4 space-y-4 text-sm text-muted-foreground">
           <ol className="list-decimal pl-5 space-y-3">
-            <li>Open this page in Safari on your live app address and sign in.</li>
-            <li>Edit your existing <strong>When Instagram is Opened</strong> automation. Remove <strong>Speak Text</strong> so it stops playing aloud.</li>
-            <li>Add <strong>URL</strong> with the address below, then <strong>Open URLs</strong>. Keep <strong>Run Immediately</strong> selected if your iPhone offers it.</li>
-            <li>Open Instagram to test. When Safari opens, answer the missing phrase. Use the app switcher to return to Instagram.</li>
+            <li>Keep a separate Shortcut named <strong>UnlockInstagram</strong> with two actions: <strong>Current Date</strong>, then <strong>Save File</strong> to <strong>practice.txt</strong> with overwrite on. It must not open Instagram.</li>
+            <li>Your <strong>When Instagram is Opened</strong> automation should only read <strong>practice.txt</strong>: stop if it was modified less than 15 minutes ago; otherwise open the practice address below. Do not save the date in this automation.</li>
+            <li>On this page, arrange the sound pieces and tap <strong>Check answer</strong>. Only a correct order launches <strong>UnlockInstagram</strong>. If iOS asks, tap <strong>Open</strong>.</li>
+            <li>After the Shortcut finishes, open Instagram yourself. A skipped or wrong answer leaves the timestamp unchanged.</li>
           </ol>
           <label className="block text-xs font-medium" htmlFor="shortcut-address">Practice address — use your live app, not an editor preview</label>
           <Input id="shortcut-address" readOnly value={practiceUrl} className="text-xs" />
           <Button variant="outline" onClick={async () => { try { await navigator.clipboard.writeText(practiceUrl); setCopied(true); } catch { setCopied(false); } }}>{copied ? "Address copied" : "Copy practice address"}</Button>
-          <p>This is a voluntary practice pause, not a lock. You can cancel it or disable the automation. It checks the phrase, not your pronunciation.</p>
-          <p>Safari cannot reliably detect headphones, silent mode, or who is nearby. Sound and the microphone stay off until you choose them. Never use this while driving; disable the automation if it distracts you.</p>
+          <p>This is a voluntary practice pause, not a lock. You can cancel it or disable the automation. It checks saved sound order, not your pronunciation quality.</p>
+          <p>Sound and the microphone stay off unless you choose the saved audio. Never use this while driving; disable the automation if it distracts you.</p>
           <a href="https://support.apple.com/guide/shortcuts/intro-to-automation-shortcuts-apd690170742/ios" target="_blank" rel="noreferrer" className="text-primary underline">Apple’s automation guide</a>
         </div>
       </details>

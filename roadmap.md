@@ -19,5 +19,5 @@
 - [x] Add secure latest-delivered English phrase endpoint without generation or delivery writes; deployed, rejects missing/invalid sessions and accounts without feature access
 - [x] Add silent-first missing-word practice, optional dictation/audio, and honest iPhone setup instructions
 - [x] Test recall rules, deploy endpoint, verify desktop/mobile and protected access; 21 tests passed, browser sample-data recall/voice fallback verified
-- [ ] Replace Quick English typing/dictation with exact phonetic-piece unscrambling and correct-only UnlockInstagram launch; test desktop/mobile and wrong-answer lockout
+- [x] Replace Quick English typing/dictation with exact phonetic-piece unscrambling and correct-only UnlockInstagram launch; 101 tests passed, and signed-in sample-data desktop/mobile checks confirmed wrong-answer lockout and correct-only launch
 - [ ] Verify real recipient phrase/audio and iPhone Instagram automation, including the timestamp write — waits for owner sign-in and physical iPhone check; no preview owner session is available
