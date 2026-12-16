@@ -1,4 +1,5 @@
 # Architecture rules
+- Quick English caches only disposable, validated phrase text per signed-in account for a bounded lifetime; revalidate on reopening/focus, clear on sign-out or denied access, and never persist signed audio links or solved state, so Cloud remains authoritative.
 - Quick English scopes its system-color preference to AppShell, including native controls, so other routes retain their own appearance.
 - Hourly word email speech requests isolate the complete spoken example sentence from delivery instructions in a local helper, so definitions and pronunciation hints never become spoken source material.
 - Hourly word recordings are private, generated once per email row, and shared by signed links rather than public bucket URLs to comply with workspace storage policy.

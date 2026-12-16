@@ -21,3 +21,4 @@
 - [x] Test recall rules, deploy endpoint, verify desktop/mobile and protected access; 21 tests passed, browser sample-data recall/voice fallback verified
 - [x] Replace Quick English typing/dictation with exact phonetic-piece unscrambling and correct-only UnlockInstagram launch; 101 tests passed, and signed-in sample-data desktop/mobile checks confirmed wrong-answer lockout and correct-only launch
 - [ ] Verify real recipient phrase/audio and iPhone Instagram automation, including the timestamp write — waits for owner sign-in and physical iPhone check; no preview owner session is available
+- [x] Speed up repeat Quick English visits with account-scoped disposable caching and background new-word checks; 109 tests passed and temporary-account sample-data browser checks covered cached loading, new words, phone layout, network errors, and access protection

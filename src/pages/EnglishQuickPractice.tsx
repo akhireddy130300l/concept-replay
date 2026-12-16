@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/layouts/AppShell";
@@ -9,20 +9,22 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Check, Headphones, Keyboard, RotateCcw, ShieldCheck, VolumeX } from "lucide-react";
 import { buildPhoneticTiles, isPhoneticAnswer } from "@/lib/phoneticPractice";
-
-type Challenge = { id: string; phrase: string; hint: string; pronunciation: string; prompt: string | null;
-  sentence: string; deliveredAt: string; learningDate: string; isPreviousDay: boolean; audioUrl: string | null };
+import { challengeSchema, clearPracticeCache, readPracticeCache, writePracticeCache, type Challenge } from "@/lib/quickPracticeCache";
 
 const UNLOCK_SHORTCUT_URL = "shortcuts://run-shortcut?name=UnlockInstagram";
+
+class PracticeLoadError extends Error {
+  constructor(message: string, public accessDenied = false) { super(message); }
+}
 
 async function loadChallenge(): Promise<Challenge | null> {
   const { data, error } = await supabase.functions.invoke("english-quick-practice", { body: { action: "latest" } });
   if (error) {
     let message = "Could not load your phrase. Try again in a moment.";
     if (error instanceof FunctionsHttpError) { try { message = (await error.context.json()).error || message; } catch { /* retain safe message */ } }
-    throw new Error(message);
+    throw new PracticeLoadError(message, error instanceof FunctionsHttpError && [401, 403].includes(error.context.status));
   }
-  return data.challenge;
+  return data.challenge === null ? null : challengeSchema.parse(data.challenge);
 }
 
 function RecallCard({ challenge }: { challenge: Challenge }) {
@@ -119,6 +121,7 @@ function RecallCard({ challenge }: { challenge: Challenge }) {
 }
 
 export default function EnglishQuickPractice() {
+  const queryClient = useQueryClient();
   const [darkMode, setDarkMode] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
   useEffect(() => {
     const preference = window.matchMedia("(prefers-color-scheme: dark)");
@@ -129,9 +132,37 @@ export default function EnglishQuickPractice() {
   }, []);
   const session = useQuery({ queryKey: ["quick-practice-session"], queryFn: async () => {
     const { data, error } = await supabase.auth.getSession(); if (error) throw error; return data.session;
-  }, retry: false });
-  const practice = useQuery({ queryKey: ["english-quick-practice", session.data?.user.id], queryFn: loadChallenge,
-    enabled: Boolean(session.data), retry: false, staleTime: 60_000, refetchOnWindowFocus: false });
+  }, retry: false, gcTime: 0, staleTime: 0, refetchOnMount: "always" });
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      const previous = queryClient.getQueryData<{ user: { id: string } } | null>(["quick-practice-session"]);
+      if (!nextSession || (previous && previous.user.id !== nextSession.user.id)) {
+        clearPracticeCache();
+        void queryClient.cancelQueries({ queryKey: ["english-quick-practice"] });
+        queryClient.removeQueries({ queryKey: ["english-quick-practice"] });
+      }
+      queryClient.setQueryData(["quick-practice-session"], nextSession);
+    });
+    return () => subscription.unsubscribe();
+  }, [queryClient]);
+  const userId = session.data?.user.id;
+  const practice = useQuery({ queryKey: ["english-quick-practice", userId], queryFn: async ({ signal }) => {
+    try {
+      const challenge = await loadChallenge();
+      if (!signal.aborted) writePracticeCache(userId!, challenge);
+      return challenge;
+    } catch (error) {
+      if (!signal.aborted && error instanceof PracticeLoadError && error.accessDenied) {
+        clearPracticeCache(userId);
+        queryClient.setQueryData(["english-quick-practice", userId], null);
+      }
+      throw error;
+    }
+  }, initialData: () => userId ? readPracticeCache(userId) : undefined, initialDataUpdatedAt: 0,
+    enabled: Boolean(session.data), retry: false, staleTime: 0, refetchOnMount: "always",
+    refetchOnWindowFocus: true, refetchOnReconnect: true });
+  const accessDenied = practice.error instanceof PracticeLoadError && practice.error.accessDenied;
+  const challenge = session.data && !accessDenied ? practice.data : null;
   const [copied, setCopied] = useState(false);
   useEffect(() => { document.title = "Quick English — Concept Replay"; }, []);
   const practiceUrl = `${window.location.origin}/english-quick-practice`;
@@ -145,9 +176,10 @@ export default function EnglishQuickPractice() {
         <Button asChild><Link to="/auth?post_login_redirect=/english-quick-practice">Sign in to practice</Link></Button>
       </section>}
       {session.data && practice.isPending && <p role="status">Loading your latest phrase…</p>}
-      {practice.isError && <section role="alert" className="rounded-2xl bg-card border border-border p-5 space-y-3"><p>{practice.error.message}</p><Button variant="outline" onClick={() => practice.refetch()}>Try loading again</Button></section>}
-      {practice.isSuccess && !practice.data && <section className="rounded-2xl bg-card border border-border p-5"><h2 className="font-semibold">No delivered phrase yet</h2><p className="text-sm text-muted-foreground mt-2">Come back after your first English email. We won’t generate an extra lesson.</p></section>}
-      {practice.data && <RecallCard key={practice.data.id} challenge={practice.data} />}
+      {challenge && practice.isFetching && <p role="status" className="text-xs text-muted-foreground">Ready to practice. Checking for a newer phrase…</p>}
+      {session.data && practice.isError && <section role="alert" className="rounded-2xl bg-card border border-border p-5 space-y-3"><p>{challenge ? "Could not check for a newer phrase. You can still practice the last saved phrase." : practice.error.message}</p><Button variant="outline" onClick={() => practice.refetch()}>Try loading again</Button></section>}
+      {session.data && practice.isSuccess && !practice.data && <section className="rounded-2xl bg-card border border-border p-5"><h2 className="font-semibold">No delivered phrase yet</h2><p className="text-sm text-muted-foreground mt-2">Come back after your first English email. We won’t generate an extra lesson.</p></section>}
+      {challenge && <RecallCard key={`${userId}:${challenge.id}`} challenge={challenge} />}
       <details className="rounded-2xl bg-card/60 border border-border/60 p-5">
         <summary className="cursor-pointer text-sm font-semibold flex items-center gap-2"><Keyboard className="h-4 w-4" /> Set up Instagram in Shortcuts</summary>
         <div className="mt-4 space-y-4 text-sm text-muted-foreground">
