@@ -14,3 +14,5 @@
 - Model trade detail and consensus are authenticated, feature-access-gated read-only automation actions; consensus counts distinct algorithms excluding ensembles, and trade prices/progress use stored outcome evidence rather than invented market data.
 - Hourly English email layout lives in a pure local template helper, with generation word budgets that never truncate saved sentences, so compact emails remain previewable and audio matches the full example.
 - Quick English reuses delivered phrase rows behind authenticated feature access, signs existing audio only, and never writes learning/delivery state; the silent-first page checks exact saved pronunciation-piece order and launches the user's unlock Shortcut only after a correct answer, without app-lock, pronunciation-quality, or timestamp-write claims.
+
+- Swing scoring groups identical stock/date outcomes across versions with bounded market requests and writes; training snapshots live in model metrics and use completed-job fallback so unchanged datasets do not continuously retire candidates.

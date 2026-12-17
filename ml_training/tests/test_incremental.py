@@ -90,3 +90,10 @@ def test_decision_dict_shape_for_skipped_status():
     assert out["min_new_matured_rows"] == 250
     assert out["current_snapshot"]["matured_rows"] == 1100
     assert out["previous_snapshot"]["matured_rows"] == 1000
+
+
+def test_legacy_completed_job_baseline_prevents_redundant_training():
+    previous = extract_previous_snapshot({"metrics": {"data_snapshot": {
+        "matured_rows": 2904, "max_decision_date": None,
+        "dataset_version": "dataset_v1", "label_horizon": "10_session"}}})
+    assert not decide(snap(2908), previous).should_train

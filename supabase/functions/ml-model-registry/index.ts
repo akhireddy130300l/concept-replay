@@ -107,7 +107,7 @@ Deno.serve(async (req) => {
         feature_order: body.feature_order ?? null,
         preprocessing: body.preprocessing ?? null,
         artifact: body.artifact ?? null,
-        metrics: body.metrics ?? null,
+        metrics: { ...(body.metrics ?? {}), ...(body.data_snapshot ? { data_snapshot: body.data_snapshot } : {}) },
         baseline_comparison: body.baseline_comparison ?? null,
         feature_importance: body.feature_importance ?? null,
         train_window: body.train_window ?? null,
@@ -186,13 +186,28 @@ Deno.serve(async (req) => {
     }
 
     if (action === "previous_model") {
-      const { data } = await admin
+      const { data, error } = await admin
         .from("model_versions")
-        .select("id, version, algorithm, status, metrics, created_at")
-        .in("status", ["shadow", "production"])
+        .select("id, version, algorithm, status, metrics, created_at, dataset_version, label_horizon, training_job_id")
+        .in("status", ["candidate", "live"])
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
+      if (error) throw error;
+      // Older registrations omitted the snapshot. Recover the deduplicated
+      // dataset size from their completed training job instead of retraining.
+      if (data && !data.metrics?.data_snapshot && data.training_job_id) {
+        const { data: job, error: jobError } = await admin.from("ml_training_jobs")
+          .select("status, matured_rows, dataset_version, label_horizon")
+          .eq("id", data.training_job_id).maybeSingle();
+        if (jobError) throw jobError;
+        if (job?.status === "completed" && typeof job.matured_rows === "number") {
+          data.metrics = { ...(data.metrics ?? {}), data_snapshot: {
+            matured_rows: job.matured_rows, max_decision_date: null,
+            dataset_version: job.dataset_version, label_horizon: job.label_horizon,
+          } };
+        }
+      }
       return json({ previous_model: data ?? null });
     }
 

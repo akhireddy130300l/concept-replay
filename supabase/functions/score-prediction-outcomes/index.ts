@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { fetchYahooChartWithRetry, type YahooChart } from "../_shared/yahoo-chart.ts";
 import {
@@ -13,6 +14,8 @@ import {
   type LiveModelBenchmark,
   type PromotionCandidateInput,
 } from "../_shared/model-promotion-gate.ts";
+
+import { scoringGroups } from "./work.ts";
 
 const LOCK_NAME = "score-prediction-outcomes";
 const LOCK_SECONDS = 300;
@@ -46,13 +49,18 @@ async function runAutoPromotionCheck(admin: ReturnType<typeof createClient>, now
   }
 
   const scoreModel = async (modelId: string) => {
-    const { data: scoredRows } = await admin
-      .from("prediction_history")
-      .select("actual_label, actual_return")
-      .eq("model_version_id", modelId)
-      .not("actual_label", "is", null)
-      .not("actual_return", "is", null);
-    const rows = scoredRows ?? [];
+    const rows: { actual_label: string; actual_return: number }[] = [];
+    let offset = 0;
+    while (true) {
+      const { data, error } = await admin.from("prediction_history")
+        .select("actual_label, actual_return").eq("model_version_id", modelId)
+        .not("actual_label", "is", null).not("actual_return", "is", null)
+        .order("id", { ascending: true }).range(offset, offset + 999);
+      if (error) throw error;
+      if (!data?.length) break;
+      rows.push(...data);
+      offset += data.length;
+    }
     const scoredCount = rows.length;
     const positiveCount = rows.filter((r) => r.actual_label === "positive").length;
     const avgReturnPct =
@@ -154,10 +162,11 @@ Deno.serve(async (req) => {
     req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ??
     "";
   if (validSecrets.length === 0 || !validSecrets.includes(headerSecret)) {
-    return json({ error: "unauthorized" }, 401);
+    const authFailure = authenticateCronRequest(req);
+    if (authFailure) return authFailure;
   }
 
-  let limit = 250;
+  let limit = 1000;
   let horizon = DEFAULT_HORIZON_SESSIONS;
   try {
     if (req.method === "POST") {
@@ -188,11 +197,15 @@ Deno.serve(async (req) => {
       .is("actual_label", null)
       .not("ticker", "is", null)
       .not("prediction_date", "is", null)
-      .order("prediction_date", { ascending: true })
+      .lte("prediction_date", new Date(Date.now() - horizon * 86400000).toISOString().slice(0, 10))
+      .order("prediction_date", { ascending: false })
+      .order("id", { ascending: true })
       .limit(limit);
 
     if (qErr) throw qErr;
-    const pendingRows = rows ?? [];
+    // One result applies to every model predicting the same stock/date.
+    // Deduplicate work, not stored predictions; preserve all model history.
+    const pendingRows = scoringGroups(rows ?? []);
     if (pendingRows.length === 0) {
       const promotion = await runAutoPromotionCheck(admin, new Date().toISOString());
       return json({
@@ -255,23 +268,25 @@ Deno.serve(async (req) => {
       }
 
       matured++;
-      const { error: updErr } = await admin
+      const { count, error: updErr } = await admin
         .from("prediction_history")
         .update({
           actual_return: outcome.actualReturnPct,
           actual_label: outcome.actualLabel,
           actual_label_at: nowIso,
-        })
-        .eq("id", row.id);
+        }, { count: "exact" })
+        .eq("ticker", row.ticker)
+        .eq("prediction_date", row.prediction_date)
+        .is("actual_label", null);
 
       if (updErr) {
         failed++;
         continue;
       }
-      updated++;
+      updated += count ?? 0;
 
       if (row.training_example_id && horizon === DEFAULT_HORIZON_SESSIONS) {
-        await admin
+        const { error: outcomeError } = await admin
           .from("swing_training_outcomes")
           .update({
             outcome_checked_at: nowIso,
@@ -287,6 +302,7 @@ Deno.serve(async (req) => {
           })
           .eq("training_example_id", row.training_example_id)
           .is("outcome_10_session", null);
+        if (outcomeError) throw outcomeError;
       }
     }
 

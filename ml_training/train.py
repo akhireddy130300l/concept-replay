@@ -361,6 +361,7 @@ def main() -> int:
         # removed names are absent. Every historical evaluation carries this.
         best["metrics"]["survivorship_bias_warning"] = True
         for r in results:
+            r["metrics"]["data_snapshot"] = snapshot.to_dict()
             r["metrics"].setdefault("data_integrity", dup_report)
             r["metrics"].setdefault("survivorship_bias_warning", True)
 
