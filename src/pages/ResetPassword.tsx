@@ -37,7 +37,7 @@ const ResetPassword = () => {
     e.preventDefault();
     const pv = passwordSchema.safeParse(password);
     if (!pv.success) {
-      toast({ title: "Invalid password", description: pv.error.errors[0].message, variant: "destructive" });
+      toast({ title: "Invalid password", description: pv.error.issues[0].message, variant: "destructive" });
       return;
     }
     if (password !== confirmPassword) {

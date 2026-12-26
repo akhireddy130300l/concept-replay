@@ -71,7 +71,7 @@ const Auth = () => {
     e.preventDefault();
     const v = emailSchema.safeParse(email);
     if (!v.success) {
-      toast({ title: "Invalid email", description: v.error.errors[0].message, variant: "destructive" });
+      toast({ title: "Invalid email", description: v.error.issues[0].message, variant: "destructive" });
       return;
     }
     setLoading(true);
@@ -97,11 +97,11 @@ const Auth = () => {
     const ev = emailSchema.safeParse(email);
     const pv = passwordSchema.safeParse(password);
     if (!ev.success) {
-      toast({ title: "Invalid email", description: ev.error.errors[0].message, variant: "destructive" });
+      toast({ title: "Invalid email", description: ev.error.issues[0].message, variant: "destructive" });
       return;
     }
     if (!pv.success) {
-      toast({ title: "Invalid password", description: pv.error.errors[0].message, variant: "destructive" });
+      toast({ title: "Invalid password", description: pv.error.issues[0].message, variant: "destructive" });
       return;
     }
     setLoading(true);

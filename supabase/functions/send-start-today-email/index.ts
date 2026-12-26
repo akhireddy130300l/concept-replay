@@ -1,3 +1,4 @@
+import { ownedIdeaReference } from "../_shared/opportunity-access.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
@@ -90,7 +91,7 @@ Deno.serve(async (req) => {
       if (isSundayEt && resendKey && recipient.report_email) {
         const { data: activeRows } = await supabase
           .from("opportunity_actions")
-          .select("idea_id, weekly_steps, check_ins, is_weekly_focus, opportunity_ideas(id, topic, field)")
+          .select("idea_id, weekly_steps, check_ins, is_weekly_focus, opportunity_ideas(id, user_id, deleted_at, topic, field)")
           .eq("user_id", recipient.user_id)
           .eq("status", "started")
           .is("deleted_at", null)
@@ -99,8 +100,8 @@ Deno.serve(async (req) => {
 
         const focusItems: SundayFocusItem[] = [];
         for (const row of activeRows ?? []) {
-          const ideaRef = (row as { opportunity_ideas?: { id: string; topic: string; field: string } | null }).opportunity_ideas;
-          if (!ideaRef) continue;
+          const ideaRef = ownedIdeaReference(row.opportunity_ideas, recipient.user_id);
+          if (!ideaRef?.id || !ideaRef.topic || !ideaRef.field) continue;
           const steps = Array.isArray(row.weekly_steps) ? (row.weekly_steps as KickstartStep[]) : [];
           const checkIns = Array.isArray(row.check_ins) ? row.check_ins : [];
           const focusToken = await signStartTodayActionToken(
@@ -164,14 +165,14 @@ Deno.serve(async (req) => {
 
       const { data: startedActions } = await supabase
         .from("opportunity_actions")
-        .select("opportunity_ideas(field)")
+        .select("opportunity_ideas(user_id, deleted_at, field)")
         .eq("user_id", recipient.user_id)
         .eq("status", "started")
         .is("deleted_at", null)
         .limit(20);
 
       const preferredFields = (startedActions ?? [])
-        .map((row: { opportunity_ideas?: { field?: string } | null }) => row.opportunity_ideas?.field)
+        .map(row => ownedIdeaReference(row.opportunity_ideas, recipient.user_id)?.field)
         .filter((v): v is string => typeof v === "string");
 
       const dailyPicks = selectDailyFields(todayEt, preferredFields);

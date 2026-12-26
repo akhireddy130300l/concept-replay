@@ -9,10 +9,10 @@ export const HoldingInputSchema = z.object({
     .trim()
     .transform((s) => s.toUpperCase())
     .refine((s) => TICKER_RE.test(s), { message: "Invalid ticker format" }),
-  shares: z.number({ invalid_type_error: "Shares required" }).positive("Shares must be > 0").finite(),
+  shares: z.number({ error: "Shares required" }).positive("Shares must be > 0").finite(),
   average_cost_unknown: z.boolean().optional(),
   average_cost: z
-    .number({ invalid_type_error: "Average cost required" })
+    .number({ error: "Average cost required" })
     .positive("Average cost must be > 0")
     .finite()
     .nullable(),

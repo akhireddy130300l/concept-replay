@@ -425,13 +425,13 @@ Deno.serve(async (req) => {
 
     let recipients: Array<{ user_id: string; report_email: string }> = [];
     if (isCron) {
-      const { data } = await admin.from("portfolio_feature_access").select("user_id, report_email");
+      const { data } = await admin.from("portfolio_feature_access").select("user_id, report_email").eq("enabled", true);
       recipients = (data ?? []).filter((r: any) => !!r.report_email);
     } else if (triggerUserId) {
       const { data } = await admin
 
         .from("portfolio_feature_access")
-        .select("user_id, report_email")
+        .select("user_id, report_email").eq("enabled", true)
         .eq("user_id", triggerUserId)
         .maybeSingle();
       if (!data?.report_email) {

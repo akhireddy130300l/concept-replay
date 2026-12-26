@@ -1,3 +1,4 @@
+import { escapeHtml, privateHtmlHeaders } from "../_shared/secure-capability.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3.23.8";
@@ -17,14 +18,14 @@ function renderConfirmationHtml(title: string, subtitle: string, appUrl: string,
 <body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0f172a;">
   <div style="max-width:440px;width:100%;background:rgba(255,255,255,0.92);border:1px solid #e2e8f0;border-radius:24px;padding:28px 24px;text-align:center;box-shadow:0 12px 32px rgba(15,23,42,0.08);">
     <p style="margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:${accent};">Start Today</p>
-    <h1 style="margin:0 0 10px;font-size:22px;line-height:1.3;">${title}</h1>
-    <p style="margin:0 0 22px;font-size:14px;line-height:1.5;color:#475569;">${subtitle}</p>
-    <a href="${appUrl}/start-today" style="display:inline-block;background:#0f172a;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:999px;">Open Start Today</a>
+    <h1 style="margin:0 0 10px;font-size:22px;line-height:1.3;">${escapeHtml(title)}</h1>
+    <p style="margin:0 0 22px;font-size:14px;line-height:1.5;color:#475569;">${escapeHtml(subtitle)}</p>
+    <a href="${escapeHtml(appUrl)}/start-today" style="display:inline-block;background:#0f172a;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:999px;">Open Start Today</a>
   </div>
 </body></html>`;
   return new Response(html, {
     status: isError ? 400 : 200,
-    headers: { "Content-Type": "text/html; charset=utf-8" },
+    headers: { ...corsHeaders, ...privateHtmlHeaders },
   });
 }
 

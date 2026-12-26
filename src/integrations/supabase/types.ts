@@ -349,6 +349,25 @@ export type Database = {
         }
         Relationships: []
       }
+      email_quiz_claims: {
+        Row: {
+          claimed_at: string
+          quiz_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          claimed_at?: string
+          quiz_id: string
+          user_id: string
+        }
+        Update: {
+          claimed_at?: string
+          quiz_id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       historical_replay_chunk_scores: {
         Row: {
           chunk_index: number
@@ -3309,6 +3328,21 @@ export type Database = {
         Returns: boolean
       }
       get_cron_secret: { Args: Record<PropertyKey, never>; Returns: string }
+      record_verified_email_quiz: {
+        Args: {
+          p_correct: string
+          p_question: string
+          p_quiz_id: string
+          p_selected: string
+          p_topic_id: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
+      record_verified_speaking_session: {
+        Args: { p_session: Json; p_user_id: string }
+        Returns: Json
+      }
       release_run_lock: { Args: { _name: string }; Returns: undefined }
       try_acquire_run_lock: {
         Args: { _name: string; _seconds: number }

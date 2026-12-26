@@ -1,3 +1,4 @@
+import { learningMediaLink } from "../_shared/learning-media.ts";
 // Daily 10:30 PM Eastern recap: today's hourly words woven into one short story/conversation.
 // One Gemini call per day. Auth: x-cron-secret. UTC callbacks at 02:30/03:30 use the previous Eastern date.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
@@ -91,7 +92,7 @@ Deno.serve(async (req) => {
   const words = distinctPhrases(practiced ?? []);
   if (!words.length) return json({ skipped: "no_words_today", date });
 
-  const { data: recips, error: recipientError } = await admin.from("portfolio_feature_access").select("user_id,report_email");
+  const { data: recips, error: recipientError } = await admin.from("portfolio_feature_access").select("user_id,report_email").eq("enabled", true);
   if (recipientError) throw recipientError;
   const recipients = (recips ?? []).filter(r => r.report_email);
   if (!recipients.length) return json({ skipped: "no_recipients" });
@@ -120,15 +121,14 @@ Deno.serve(async (req) => {
     const up = await admin.storage.from("word-audio").upload(path, pcmToWav(b64), { contentType: "audio/wav", upsert: true });
     if (up.error) throw new Error(up.error.message);
     }
-    const signed = await admin.storage.from("word-audio").createSignedUrl(path, LEARNING_LINK_SECONDS);
-    if (signed.error) throw new Error(signed.error.message);
-    audioUrl = signed.data.signedUrl;
+    audioUrl = path; // Presence only; never email a long-lived storage URL.
   } catch (e) { console.log(JSON.stringify({ phase: "recap_audio", error: String(e).slice(0, 200) })); }
 
   for (const recipient of recipients) {
+    const link = audioUrl ? await learningMediaLink(url, key, recipient.user_id, "recap", date) : null;
     await sendRecordedEmail(admin, { userId: recipient.user_id, kind: "recap", key: `american-recap-${date}-${recipient.user_id}`,
       from: "American Word <onboarding@resend.dev>", to: recipient.report_email, subject: `Today's ${words.length} words in one story: ${s.title}`,
-      html: render(s, words as W[], audioUrl), audioAvailable: Boolean(audioUrl), apiKey: Deno.env.get("RESEND_API_KEY") ?? "" });
+      html: render(s, words as W[], link), audioAvailable: Boolean(audioUrl), apiKey: Deno.env.get("RESEND_API_KEY") ?? "" });
   }
   const { error } = await admin.from("american_word_recaps").update({ sent_ok: true }).eq("sent_for", date);
   if (error) throw error;

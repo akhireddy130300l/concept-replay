@@ -1,3 +1,4 @@
+import { learningMediaLink } from "../_shared/learning-media.ts";
 // Hourly American word email: 2:10 PM–10 PM Eastern. One Gemini call per email.
 // New phrases never repeat; labelled reviews use fresh situations and sentences.
 // Auth: x-cron-secret. UTC callbacks span midnight; Eastern calendar gates are DST-safe.
@@ -152,7 +153,7 @@ Deno.serve(async (req) => {
   if (existingError) throw new Error("Cannot read hourly delivery");
   if (existing?.sent_ok && !body.dry_run && !testRow) return json({ skipped: "already_sent", date, hour });
 
-  let recipientQuery = admin.from("portfolio_feature_access").select("user_id,report_email");
+  let recipientQuery = admin.from("portfolio_feature_access").select("user_id,report_email").eq("enabled", true);
   if (body.test_user_id) recipientQuery = recipientQuery.eq("user_id", body.test_user_id).eq("enabled", true);
   const { data: recips, error: recipientError } = await recipientQuery;
   if (recipientError) throw new Error("Recipients unavailable");
@@ -225,15 +226,14 @@ Deno.serve(async (req) => {
       const up = await admin.storage.from("word-audio").upload(path, wav, { contentType: "audio/wav", upsert: true });
       if (up.error) throw new Error(up.error.message);
     }
-    const signed = await admin.storage.from("word-audio").createSignedUrl(path, AUDIO_LINK_SECONDS);
-    if (signed.error) throw new Error(signed.error.message);
-    audioUrl = signed.data.signedUrl;
+    audioUrl = path; // Only a presence marker; each recipient receives a revocable capability.
   } catch (e) { console.log(JSON.stringify({ phase: "word_audio", error: String(e).slice(0, 200) })); }
 
   const hourLabel = `${((hour + 11) % 12) + 1}${hour === FIRST_ENGLISH_HOUR ? ":10" : ":00"} ${hour < 12 ? "AM" : "PM"} ET`;
   const subject = `${testRow ? "[TEST] " : ""}${kind === "new" ? item.word : "Recall"} · ${hourLabel}`;
-  const html = renderEnglishEmail(item, hourLabel, audioUrl, kind);
   for (const recipient of recipients) {
+    const link = audioUrl ? await learningMediaLink(url, key, recipient.user_id, "word", row.id) : null;
+    const html = renderEnglishEmail(item, hourLabel, link, kind);
     await sendRecordedEmail(admin, { userId: recipient.user_id, kind: "english", isTest: Boolean(testRow),
       key: testRow ? testDeliveryKey(recipient.user_id, "english", body.test_request_id ?? testRow) : `american-learning-${date}-${hour}-${recipient.user_id}`,
       from: "American Word <onboarding@resend.dev>", to: recipient.report_email, subject, html, audioAvailable: Boolean(audioUrl), apiKey: Deno.env.get("RESEND_API_KEY") ?? "" });

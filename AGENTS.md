@@ -16,3 +16,6 @@
 - Quick English reuses delivered phrase rows behind authenticated feature access, signs existing audio only, and never writes learning/delivery state; the silent-first page checks exact saved pronunciation-piece order and launches the user's unlock Shortcut only after a correct answer, without app-lock, pronunciation-quality, or timestamp-write claims.
 
 - Swing scoring groups identical stock/date outcomes across versions with bounded market requests and writes; training snapshots live in model metrics and use completed-job fallback so unchanged datasets do not continuously retire candidates.
+- Email quiz links are encrypted purpose-scoped capabilities; only the service-only atomic recorder awards quiz rewards, and topic insertion awards topic streaks, so browser writes cannot forge progress.
+- New learning-email media links check recipient entitlement at playback rather than exposing long-lived storage URLs; signed links issued before this design expire naturally.
+- Frontend routing remains BrowserRouter with React Router's patched major version, and validation uses Zod's patched major version; preserve the existing route and form behavior.

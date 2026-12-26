@@ -1,99 +1,31 @@
-// Speaking Gym — TTS proxy. Auth-required. Uses Lovable AI Gateway (LOVABLE_API_KEY).
-// POST { text, voice? } -> audio/mpeg bytes (mp3).
-
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-
-const ALLOWED_VOICES = new Set([
-  "alloy", "ash", "ballad", "coral", "echo", "fable",
-  "onyx", "nova", "sage", "shimmer", "verse",
-]);
-
-type Body = { text?: string; voice?: string; instructions?: string };
-
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
-
+// Authenticated direct Gemini speech; instructions are exclusively server-owned.
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
+import { z } from 'npm:zod@3';
+import { speakingSpeechRequest, speechPcmToWav } from '../_shared/speaking-speech.ts';
+const bodySchema = z.object({ text: z.string().trim().min(1).max(2000), voice: z.string().max(40).optional() });
+Deno.serve(async req => {
+  const headers = { ...corsHeaders, 'Cache-Control': 'no-store' };
+  const json = (error: string, status: number) => new Response(JSON.stringify({ error }), { status, headers: { ...headers, 'Content-Type': 'application/json' } });
+  if (req.method === 'OPTIONS') return new Response('ok', { headers });
+  if (req.method !== 'POST') return json('Method not allowed',405);
   try {
-    const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-    const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) {
-      return new Response(JSON.stringify({ error: "TTS is not configured." }), {
-        status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    const authHeader = req.headers.get("Authorization") ?? "";
-    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-      global: { headers: { Authorization: authHeader } },
+    const client = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+      global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
     });
-    const { data: userData, error: userErr } = await supabase.auth.getUser();
-    if (userErr || !userData?.user) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), {
-        status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    const body = (await req.json().catch(() => null)) as Body | null;
-    const text = (body?.text ?? "").trim();
-    if (!text) {
-      return new Response(JSON.stringify({ error: "Missing text" }), {
-        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-    if (text.length > 2000) {
-      return new Response(JSON.stringify({ error: "Text too long (max 2000 chars)" }), {
-        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-    const voice = body?.voice && ALLOWED_VOICES.has(body.voice) ? body.voice : "alloy";
-    const instructions = typeof body?.instructions === "string"
-      ? body.instructions.slice(0, 400)
-      : "Speak like a confident, warm executive coach. Clear articulation, natural pauses, deliberate emphasis on the key words.";
-
-    const upstream = await fetch("https://ai.gateway.lovable.dev/v1/audio/speech", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "openai/gpt-4o-mini-tts",
-        input: text,
-        voice,
-        instructions,
-        response_format: "mp3",
-      }),
+    const { data, error } = await client.auth.getUser();
+    if (error || !data?.user) return json('Please sign in.',401);
+    const parsed = bodySchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) return json('Text must contain 1–2000 characters.',400);
+    const key = Deno.env.get('GEMINI_API_KEY');
+    if (!key) return json('Speech is not configured.',503);
+    const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(key)}`, {
+      method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(speakingSpeechRequest(parsed.data.text,parsed.data.voice)),
     });
-
-    if (!upstream.ok) {
-      const detail = await upstream.text().catch(() => "");
-      console.log(JSON.stringify({ phase: "speaking_tts", failure_category: "upstream_error", http_status: upstream.status, detail: detail.slice(0, 300) }));
-      const status = upstream.status === 429 ? 429 : upstream.status === 402 ? 402 : 502;
-      return new Response(JSON.stringify({ error: status === 429 ? "TTS rate limit reached. Try again shortly." : status === 402 ? "TTS credits exhausted." : "TTS generation failed." }), {
-        status, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    const audio = await upstream.arrayBuffer();
-    return new Response(audio, {
-      status: 200,
-      headers: {
-        ...corsHeaders,
-        "Content-Type": "audio/mpeg",
-        "Cache-Control": "no-store",
-      },
-    });
-  } catch (e) {
-    console.log(JSON.stringify({ phase: "speaking_tts", failure_category: "uncaught", message: e instanceof Error ? e.message : "unknown" }));
-    return new Response(JSON.stringify({ error: "Unexpected error" }), {
-      status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-  }
+    if (!upstream.ok) return json(upstream.status===429 ? 'Speech is temporarily busy. Try again later.' : 'Speech generation failed.',upstream.status===429 ? 429 : 502);
+    const result = await upstream.json();
+    const base64 = result?.candidates?.[0]?.content?.parts?.find((part: { inlineData?: { data?: string } }) => part.inlineData?.data)?.inlineData?.data;
+    if (!base64) return json('No speech was returned.',502);
+    return new Response(new Uint8Array(speechPcmToWav(base64)),{ headers:{ ...headers,'Content-Type':'audio/wav' } });
+  } catch { return json('Speech generation failed.',502); }
 });

@@ -648,6 +648,7 @@ const Speaking = () => {
   }, []);
 
   const [feedback, setFeedback] = useState<SpeakingFeedback | null>(null);
+  const [completionToken,setCompletionToken]=useState<string | null>(null);
   const [requestingFeedback, setRequestingFeedback] = useState(false);
   const [completing, setCompleting] = useState(false);
   const [completedToday, setCompletedToday] = useState(false);
@@ -656,8 +657,18 @@ const Speaking = () => {
 
   const todaysTarget = state?.next_improvement_target || BASELINE_TARGET;
 
+  const loadBuiltinScenario = async (m: SpeakingMode) => {
+    const { data, error } = await supabase.functions.invoke("speaking-presets", { body: { mode: m } });
+    if (error || !data?.scenario?.your_task) {
+      setScenario(pickScenarioForMode(m));
+      toast({ title: "Scenario unavailable", description: "Please check your connection and refresh the scenario.", variant: "destructive" });
+      return;
+    }
+    setScenario(data.scenario as Scenario);
+  };
+
   // Fetch a fresh Gemini-generated scenario for the mode, avoiding recently-seen titles/ids.
-  // Falls back to the built-in picker on any failure so the page never gets stuck.
+  // Falls back to authenticated server presets without another AI request.
   const loadFreshScenario = async (m: SpeakingMode, uid: string | null) => {
     setGeneratingScenario(true);
     try {
@@ -684,7 +695,7 @@ const Speaking = () => {
       setScenario(s);
     } catch (e) {
       // Silent fallback to a built-in scenario so the page always works.
-      setScenario(pickScenarioForMode(m));
+      await loadBuiltinScenario(m);
       console.warn("[speaking] scenario generation failed, using built-in:", e);
     } finally {
       setGeneratingScenario(false);
@@ -744,7 +755,7 @@ const Speaking = () => {
           setRounds({ opening: r.opening ?? "", pressure: r.pressure ?? "", close: r.close ?? "" });
         }
         // Keep the built-in placeholder scenario for an already-completed day — do not spend a Gemini call.
-        setScenario(pickScenarioForMode(activeMode));
+        await loadBuiltinScenario(activeMode);
       } else {
         // Fresh day: auto-generate a new scenario every visit.
         await loadFreshScenario(activeMode, uid);
@@ -769,7 +780,7 @@ const Speaking = () => {
     if (!completedToday) {
       await loadFreshScenario(m, userId);
     } else {
-      setScenario(pickScenarioForMode(m));
+      await loadBuiltinScenario(m);
     }
   };
 
@@ -791,6 +802,10 @@ const Speaking = () => {
                         rounds.close.trim().length >= 40;
 
   const requestFeedback = async () => {
+    if (scenario.id === "loading") {
+      toast({ title: "Load a scenario first", description: "Refresh the scenario before asking for feedback.", variant: "destructive" });
+      return;
+    }
     if (!allRoundsReady) {
       toast({ title: "Each round needs more content", description: "Aim for at least 40 characters per round.", variant: "destructive" });
       return;
@@ -814,6 +829,8 @@ const Speaking = () => {
         body: {
           mode,
           scenarioTitle: scenario.title,
+          scenarioPrompt: scenario.your_task,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           scenarioContext,
           improvementTarget: todaysTarget,
           rounds: {
@@ -827,6 +844,7 @@ const Speaking = () => {
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
       setFeedback(data.feedback as SpeakingFeedback);
+      setCompletionToken(data.completionToken ?? null);
     } catch (e) {
       toast({ title: "Coaching unavailable", description: e instanceof Error ? e.message : "Try again.", variant: "destructive" });
     } finally {
@@ -844,52 +862,17 @@ const Speaking = () => {
 
   // Habit-based eligibility: completing all rounds + getting AI feedback = session counts.
   // Score is coaching only, it does not decide whether the habit was done.
-  const eligible = !!feedback && feedback.meaningful_attempt !== false;
+  const eligible = !!feedback && !!completionToken && feedback.meaningful_attempt !== false;
 
 
   const completeSession = async () => {
     if (!userId || !eligible || !feedback) return;
     setCompleting(true);
     try {
-      const today = localDateStr();
-      const { error: insErr } = await supabase.from("speaking_sessions").insert({
-        user_id: userId,
-        session_date: today,
-        mode,
-        scenario_title: scenario.title,
-        scenario_prompt: scenario.your_task,
-        transcript: fullTranscript,
-        feedback,
-        rounds,
-        improvement_target: todaysTarget,
-        improvement_target_met: feedback.improvement_target_met ?? null,
-        main_weakness: feedback.main_weakness ?? null,
-        is_recovery: false,
-      });
-      if (insErr) throw insErr;
-
-      const cur = state;
-      const lastDone = cur?.last_completed_date ? cur.last_completed_date.slice(0, 10) : null;
-      const yesterday = localDateStr(new Date(Date.now() - 86400000));
-      let newStreak = 1;
-      if (lastDone === yesterday) newStreak = (cur?.current_streak ?? 0) + 1;
-      else if (lastDone === today) newStreak = cur?.current_streak ?? 1;
-      const longest = Math.max(cur?.longest_streak ?? 0, newStreak);
-
-
-      const { data: updated } = await supabase
-        .from("speaking_user_state")
-        .update({
-          current_streak: newStreak,
-          longest_streak: longest,
-          missed_count: 0,
-          paused: false,
-          last_completed_date: today,
-          next_improvement_target: feedback.tomorrows_drill || BASELINE_TARGET,
-          last_main_weakness: feedback.main_weakness ?? null,
-        })
-        .eq("user_id", userId).select().single();
-      if (updated) setState(updated as UserState);
+      const { data,error }=await supabase.functions.invoke("speaking-complete",{body:{token:completionToken}});
+      if(error || !data?.state) throw new Error(data?.error ?? "Could not save verified practice.");
+      setState(data.state as UserState);
+      const newStreak=data.state.current_streak;
       setCompletedToday(true);
       toast({ title: "Session marked complete", description: `Streak: ${newStreak} day${newStreak === 1 ? "" : "s"}.` });
     } catch (e) {

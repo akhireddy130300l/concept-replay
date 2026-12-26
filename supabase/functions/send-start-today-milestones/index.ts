@@ -1,3 +1,4 @@
+import { ownedIdeaReference } from "../_shared/opportunity-access.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
@@ -37,7 +38,7 @@ Deno.serve(async (req) => {
   try {
     const { data: actions } = await supabase
       .from("opportunity_actions")
-      .select("id, user_id, started_at, last_milestone_sent, check_ins, opportunity_ideas(topic, field)")
+      .select("id, user_id, started_at, last_milestone_sent, check_ins, opportunity_ideas(user_id, deleted_at, topic, field)")
       .eq("status", "started")
       .is("deleted_at", null)
       .not("started_at", "is", null)
@@ -47,7 +48,7 @@ Deno.serve(async (req) => {
     for (const row of actions ?? []) {
       const due = getDueMilestone(row.started_at, now, row.last_milestone_sent ?? 0);
       if (!due) continue;
-      const idea = (row as { opportunity_ideas?: { topic?: string; field?: string } | null }).opportunity_ideas;
+      const idea = ownedIdeaReference(row.opportunity_ideas, row.user_id);
       if (!idea?.topic) continue;
       const checkIns = Array.isArray(row.check_ins) ? row.check_ins.length : 0;
       const list = byUser.get(row.user_id) ?? [];

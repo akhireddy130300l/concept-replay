@@ -23,3 +23,18 @@
 - [ ] Verify real recipient phrase/audio and iPhone Instagram automation, including the timestamp write — waits for owner sign-in and physical iPhone check; no preview owner session is available
 - [x] Speed up repeat Quick English visits with account-scoped disposable caching and background new-word checks; 109 tests passed and temporary-account sample-data browser checks covered cached loading, new words, phone layout, network errors, and access protection
 - [x] Fix swing training snapshot/status gate, accelerate scoring safely, clear available backlog, and verify live results; 113 app tests and 54 training tests passed, all ten current models have scored outcomes, hourly scoring is active, and three old stock/date groups remain pending because their historical outcomes are unavailable
+
+## Security first, then master build order
+- [x] Secure email quiz capabilities and atomic rewards; prevent direct reward manipulation while preserving topic streaks; actual database and browser checks passed
+- [x] Restrict model/research reads to enabled accounts; prevent cross-owner opportunity joins; disabled access and ownership checks verified
+- [x] Escape Start Today confirmation content; block new links for deleted recordings and use access-checked new learning email links; legacy storage links expire naturally
+- [x] Constrain speaking requests; verify speaking completion on the server; deliver presets only after sign-in; update vulnerable production dependencies; zero advisories remain
+- [x] Deploy and exercise security changes; 131 tests, all changed server type checks, and seven temporary-account browser checks passed; basic scan clean; 34 deep-scan findings resolved; independent review skipped on Free workspace
+- [ ] Master phase 0: replace all remaining Lovable AI Gateway calls with direct Gemini and restore resilient Start Today emails
+- [ ] Master phase 1: verify shared training data, duplicates, snapshots, market regimes, and exact ten-session prices
+- [ ] Master phase 2: audit scanner rejection/news rules without weakening safety to force picks
+- [ ] Master phase 3: align model evaluation, stock emails, and research portal; demonstrate reliable out-of-sample results before paper trading
+- [ ] Paper trading: wait for verified foundations; start with supplied holdings only and no same-day buy/sell
+
+- [ ] Two legacy learning-audio warnings remain until previously issued seven-day storage links expire; revoking them immediately would require a separately approved storage change. New email links recheck entitlement at playback.
+- [ ] Real inbox delivery and physical audio playback remain unverified; require an actual recipient check. Older unsigned quiz links are intentionally disabled; use new reminder emails.

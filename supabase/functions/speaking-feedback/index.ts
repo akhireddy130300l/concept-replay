@@ -1,3 +1,6 @@
+import { z } from "npm:zod@3";
+import { sealCapability } from "../_shared/secure-capability.ts";
+import { speakingDate, validSpeakingAttempt } from "../_shared/speaking-completion.ts";
 // Influence Speaking Gym — AI feedback endpoint.
 // JWT-required. Direct Gemini via GEMINI_API_KEY. No Lovable AI Gateway.
 
@@ -20,6 +23,8 @@ type Body = {
   improvementTarget: string;
   rounds: { opening: string; pressure: string; close: string };
   transcript: string;
+  timezone?: string;
+  scenarioPrompt?: string;
 };
 
 function isMode(s: unknown): s is SpeakingMode {
@@ -140,17 +145,14 @@ Deno.serve(async (req) => {
       });
     }
 
-    const body = (await req.json().catch(() => null)) as Body | null;
-    if (!body || !isMode(body.mode) || typeof body.transcript !== "string" ||
-        typeof body.scenarioTitle !== "string" || typeof body.scenarioContext !== "string" ||
-        typeof body.improvementTarget !== "string" || !body.rounds ||
-        typeof body.rounds.opening !== "string" ||
-        typeof body.rounds.pressure !== "string" ||
-        typeof body.rounds.close !== "string") {
-      return new Response(JSON.stringify({ error: "Invalid request body" }), {
-        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
+    const parsed = z.object({ mode:z.string().refine(isMode),scenarioTitle:z.string().min(1).max(500),
+      scenarioContext:z.string().max(8000),improvementTarget:z.string().max(1000),
+      rounds:z.object({opening:z.string().max(8000),pressure:z.string().max(8000),close:z.string().max(8000)}),
+      transcript:z.string().max(8000),scenarioPrompt:z.string().max(2000).optional(),
+      timezone:z.string().max(100).refine(value=>{try {speakingDate(value); return true;} catch {return false;}}).optional(),
+    }).safeParse(await req.json().catch(()=>null));
+    if(!parsed.success) return new Response(JSON.stringify({error:"Invalid request body"}),{status:400,headers:{...corsHeaders,"Content-Type":"application/json"}});
+    const body=parsed.data as Body;
 
     const transcript = body.transcript.trim();
     if (transcript.length > 8000) {
@@ -256,7 +258,14 @@ Deno.serve(async (req) => {
     }));
 
 
-    return new Response(JSON.stringify({ feedback }), {
+    const timezone=body.timezone ?? "UTC";
+    const session={session_date:speakingDate(timezone),mode:body.mode,scenario_title:body.scenarioTitle,
+      scenario_prompt:body.scenarioPrompt ?? body.scenarioContext.slice(0,2000),transcript,rounds:body.rounds,
+      feedback,improvement_target:body.improvementTarget};
+    const completionToken=validSpeakingAttempt(body.rounds,feedback) && JSON.stringify(session).length<=30000
+      ? await sealCapability({uid:userData.user.id,timezone,session},Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,"speaking-completion-v1",7200)
+      : null;
+    return new Response(JSON.stringify({ feedback, completionToken }), {
       status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {

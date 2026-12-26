@@ -145,6 +145,7 @@ export async function fetchLatestModelView(admin: any, ruleSelectedTicker?: stri
     latest = fallbackLatest;
   }
 
+  if (!latest) return null;
   const predictionAge = Date.now() - Date.parse(`${latest.prediction_date}T00:00:00Z`);
   if (!Number.isFinite(predictionAge) || predictionAge < 0 || predictionAge > 4 * 86400000) return null;
 

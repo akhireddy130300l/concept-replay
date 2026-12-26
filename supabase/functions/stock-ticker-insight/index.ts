@@ -1,7 +1,6 @@
-// Stock ticker insight — public, on-demand, grounded latest-news lookup.
+// Stock ticker insight — enabled-account-only, grounded latest-news lookup.
 // Direct Gemini via GEMINI_API_KEY with Google Search grounding tool.
-// Cached 30 minutes per ticker. Public access: anyone with a ticker link can
-// view or generate. Refresh has a 10-minute cooldown per ticker.
+// Cached 30 minutes per ticker. Verified enabled accounts can view or generate. Refresh has a 10-minute cooldown per ticker.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
 
@@ -86,6 +85,15 @@ async function handle(req: Request): Promise<Response> {
   }
 
   const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+
+  const userClient = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
+  });
+  const { data: auth, error: authError } = await userClient.auth.getUser();
+  if (authError || !auth?.user) return jsonResponse({ error: "Please sign in." }, 401);
+  const { data: access, error: accessError } = await userClient.from("portfolio_feature_access")
+    .select("enabled").eq("user_id", auth.user.id).maybeSingle();
+  if (accessError || !access?.enabled) return jsonResponse({ error: "Stock research access is not enabled." }, 403);
 
   const body = (await req.json().catch(() => null)) as { ticker?: string; refresh?: boolean } | null;
   const rawTicker = String(body?.ticker || "").toUpperCase().trim();

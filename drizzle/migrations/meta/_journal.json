@@ -71,6 +71,20 @@
       "when": 1795550112122,
       "tag": "0009_add_breakthrough_realert_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798326049326,
+      "tag": "0010_secure_quiz_rewards_and_research_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798326392685,
+      "tag": "0011_secure_speaking_completion_and_disabled_access",
+      "breakpoints": true
     }
   ]
 }

@@ -633,7 +633,7 @@ Deno.serve(async (req) => {
 
     let recipients: Array<{ user_id: string; report_email: string }> = [];
     if (isCron) {
-      const { data, error } = await admin.from("portfolio_feature_access").select("user_id, report_email");
+      const { data, error } = await admin.from("portfolio_feature_access").select("user_id, report_email").eq("enabled", true);
       if (error) {
         return new Response(JSON.stringify({ error: "Recipient lookup failed" }), {
           status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -643,7 +643,7 @@ Deno.serve(async (req) => {
     } else if (triggerUserId) {
       const { data, error } = await admin
         .from("portfolio_feature_access")
-        .select("user_id, report_email")
+        .select("user_id, report_email").eq("enabled", true)
         .eq("user_id", triggerUserId)
         .maybeSingle();
       if (error || !data?.report_email) {

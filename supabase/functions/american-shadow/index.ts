@@ -312,7 +312,7 @@ Deno.serve(async (req) => {
       const source = body.source_type === "daily" ? "daily" : "generated";
       if (topic.length < 2 || key.length < 8) return json({ error: "Please enter a topic." }, 400);
 
-      const { data: existing } = await admin.from("shadow_sessions").select("*").eq("user_id", user.id).eq("idempotency_key", key).maybeSingle();
+      const { data: existing } = await admin.from("shadow_sessions").select("*").eq("user_id", user.id).eq("idempotency_key", key).is("deleted_at", null).maybeSingle();
       if (existing) return json({ session: existing, reused: true });
       const { data: active } = await admin.from("shadow_sessions").select("*").eq("user_id", user.id).in("status", ACTIVE).is("deleted_at", null).limit(1);
       if (active?.length) return json({ session: active[0], reused: true, message: "A session is already being generated." });
@@ -327,7 +327,7 @@ Deno.serve(async (req) => {
         generation_version: (prior ?? 0) + 1,
       }).select("*").single();
       if (error) {
-        const { data: dup } = await admin.from("shadow_sessions").select("*").eq("user_id", user.id).eq("idempotency_key", key).maybeSingle();
+        const { data: dup } = await admin.from("shadow_sessions").select("*").eq("user_id", user.id).eq("idempotency_key", key).is("deleted_at", null).maybeSingle();
         if (dup) return json({ session: dup, reused: true });
         return json({ error: "Couldn't start the session." }, 500);
       }
@@ -336,7 +336,7 @@ Deno.serve(async (req) => {
     }
 
     const { data: sess } = typeof body.session_id === "string"
-      ? await admin.from("shadow_sessions").select("*").eq("id", body.session_id).eq("user_id", user.id).maybeSingle()
+      ? await admin.from("shadow_sessions").select("*").eq("id", body.session_id).eq("user_id", user.id).is("deleted_at", null).maybeSingle()
       : { data: null };
     if (!sess) return json({ error: "Session not found" }, 404);
 

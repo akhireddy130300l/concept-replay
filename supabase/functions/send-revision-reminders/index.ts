@@ -1,3 +1,4 @@
+import { sealCapability } from "../_shared/secure-capability.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { z } from "npm:zod@3";
@@ -2789,16 +2790,15 @@ The correct answer must exactly match one of the options. Make the question test
   }
 }
 
-function buildQuizHTML(mcq: MCQ, userId: string, topicId: string, quizBaseUrl: string): string {
-  const encodedQuestion = encodeURIComponent(mcq.question);
-  const encodedCorrect = encodeURIComponent(mcq.correctAnswer);
+async function buildQuizHTML(mcq: MCQ, userId: string, topicId: string, quizBaseUrl: string): Promise<string> {
+  const quizId = crypto.randomUUID();
 
-  const optionsHTML = mcq.options
-    .map((opt) => {
-      const encodedOpt = encodeURIComponent(opt);
-      const answerUrl = `${quizBaseUrl}?user_id=${userId}&topic_id=${topicId}&question=${encodedQuestion}&selected=${encodedOpt}&correct=${encodedCorrect}`;
-      return `<a href="${answerUrl}" style="display: block; padding: 14px 20px; margin: 8px 0; background: #f0f9ff; border: 2px solid #bae6fd; border-radius: 10px; text-decoration: none; color: #0c4a6e; font-size: 15px; font-weight: 500; transition: all 0.2s;">${opt}</a>`;
-    })
+  const optionsHTML = (await Promise.all(mcq.options
+    .map(async (opt) => {
+      const token = await sealCapability({ uid: userId, tid: topicId, qid: quizId, question: mcq.question, selected: opt, correct: mcq.correctAnswer }, supabaseServiceKey, "email-quiz-v1");
+      const answerUrl = `${quizBaseUrl}?token=${encodeURIComponent(token)}`;
+      return `<a href="${answerUrl}" style="display: block; padding: 14px 20px; margin: 8px 0; background: #f0f9ff; border: 2px solid #bae6fd; border-radius: 10px; text-decoration: none; color: #0c4a6e; font-size: 15px; font-weight: 500; transition: all 0.2s;">${escapeHtml(opt)}</a>`;
+    })))
     .join("");
 
   return `
@@ -2807,7 +2807,7 @@ function buildQuizHTML(mcq: MCQ, userId: string, topicId: string, quizBaseUrl: s
         <span style="font-size: 28px; margin-right: 10px;">🎯</span>
         <h3 style="color: #1e40af; font-size: 18px; margin: 0; font-weight: 700;">Quick Quiz — Test Your Knowledge!</h3>
       </div>
-      <p style="color: #1e3a5f; font-size: 16px; font-weight: 600; margin-bottom: 16px; line-height: 1.5;">${mcq.question}</p>
+      <p style="color: #1e3a5f; font-size: 16px; font-weight: 600; margin-bottom: 16px; line-height: 1.5;">${escapeHtml(mcq.question)}</p>
       ${optionsHTML}
       <p style="color: #94a3b8; font-size: 12px; margin-top: 16px; text-align: center;">Click an answer to earn reward points 🏆</p>
     </div>
@@ -2952,7 +2952,7 @@ serve(async (req) => {
         continue;
       }
       const userEmail = userData.user.email;
-      console.log("User email:", userEmail);
+      console.log("Recipient resolved:", Boolean(userEmail));
 
       // Speaking Gym accountability gate — only enforced when the user has activated it.
       const { data: speakingState } = await supabase
@@ -3036,6 +3036,9 @@ serve(async (req) => {
            </div>`
         : "";
 
+      for (const topic of [...regularTopics, ...marketGainersTopics]) {
+        topic.quizHtml = topic.mcq ? await buildQuizHTML(topic.mcq, userId, topic.id, quizBaseUrl) : "";
+      }
       const renderTopicCard = (topic: any) => `
             <div style="background: #f8fafc; padding: 24px; margin: 24px 0; border-radius: 12px; border-left: 4px solid #0891b2; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
               <h2 style="color: #0f172a; font-size: 22px; margin: 0 0 12px 0; font-weight: 600;">${escapeHtml(topic.title)}</h2>
@@ -3052,7 +3055,7 @@ serve(async (req) => {
                 </style>
                 ${topic.aiDescription}
               </div>
-              ${topic.mcq ? buildQuizHTML(topic.mcq, userId, topic.id, quizBaseUrl) : ""}
+              ${topic.quizHtml || ""}
               <p style="color: #94a3b8; font-size: 13px; margin-top: 20px; padding-top: 16px; border-top: 1px solid #e2e8f0;">📅 Originally learned: ${new Date(topic.learned_date).toLocaleDateString()}</p>
             </div>
           `;
@@ -3087,7 +3090,7 @@ serve(async (req) => {
 
       console.log("Sending email with:");
       console.log("FROM:", fromEmail);
-      console.log("TO:", toEmail);
+      console.log("Recipient configured:", Boolean(toEmail));
       console.log("SUBJECT:", emailSubject);
 
       let delivered = false;
