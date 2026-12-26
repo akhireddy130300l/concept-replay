@@ -19,6 +19,9 @@ interface ModelSummary {
   pending: number;
   winRate: number | null;
   avgReturnPct: number | null;
+  positivePicksScored: number;
+  foundationReady: boolean;
+  readinessReasons: string[];
 }
 
 const pct = (value: number | null, digits = 1) => value === null ? "Not scored yet" : `${(value * 100).toFixed(digits)}%`;
@@ -79,12 +82,14 @@ export function ModelPerformanceCard() {
                 </div>
               </div>
               <dl className="mt-3 space-y-1.5 text-xs">
-                <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Win rate</dt><dd className="font-semibold text-foreground">{pct(m.winRate)}</dd></div>
-                <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Avg return (10 sessions)</dt><dd className="font-semibold text-foreground">{ret(m.avgReturnPct)}</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Positive-pick win rate</dt><dd className="font-semibold text-foreground">{pct(m.winRate)}</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Positive-pick return (10 sessions)</dt><dd className="font-semibold text-foreground">{ret(m.avgReturnPct)}</dd></div>
                 <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Test ROC AUC</dt><dd className="font-semibold text-foreground">{m.testRocAuc === null ? "Not recorded" : m.testRocAuc.toFixed(3)}</dd></div>
               </dl>
+              <p className="mt-3 text-xs text-muted-foreground">{m.foundationReady ? "Foundation checks passed; profits are not guaranteed." : "Research only — foundation checks pending."}</p>
+              {!m.foundationReady && <p className="mt-1 text-[11px] text-muted-foreground">{m.readinessReasons?.[0]}</p>}
               <p className="mt-3 pt-2.5 border-t border-border/50 text-[11px] text-muted-foreground">
-                {m.scored} scored · {m.pending} pending of {m.predictions} predictions
+                {m.scored} scored · {m.pending} pending of {m.predictions} predictions · {m.positivePicksScored ?? 0} positive picks graded
               </p>
               <Button variant="ghost" className="mt-2 h-8 justify-between px-0 text-xs text-primary" aria-label={`View picks for ${m.algorithm.replace(/_/g, " ")}`} onClick={() => setSelectedModel(m)}>View picks<ArrowRight className="h-3.5 w-3.5" /></Button>
             </article>

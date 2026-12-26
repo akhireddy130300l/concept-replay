@@ -30,8 +30,6 @@ def _fetch_pages(settings: Settings, params: dict) -> list[dict]:
         if not chunk:
             break
         rows.extend(chunk)
-        if len(chunk) < PAGE:
-            break
         offset += len(chunk)
     return rows
 

@@ -1,22 +1,20 @@
+import { speakingSpeechRequest, speechPcmToWav } from "../_shared/speaking-speech.ts";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 // American Shadow — 10-minute continuous shadowing sessions.
 // Independent module. Text: Google Gemini direct (GEMINI_API_KEY, gemini-2.5-flash).
-// Voice: same TTS as Speaking Gym (Lovable AI, openai/gpt-4o-mini-tts, onyx), mp3 chunks joined.
+// Voice: direct Gemini PCM/WAV; completed legacy MP3 sessions remain playable.
 // Work runs one unit per invocation, chained via INTERNAL_DISPATCH_SECRET, so a
 // failure only affects the current section and completed sections are never redone.
 
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
 
-const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-internal-dispatch",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+const cors = { ...corsHeaders, "Access-Control-Allow-Headers": `${corsHeaders["Access-Control-Allow-Headers"]}, x-internal-dispatch` };
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 const BUCKET = "shadow-audio";
 const TEXT_MODEL = "gemini-2.5-flash";
-const TTS_MODEL = "openai/gpt-4o-mini-tts"; // same as Speaking Gym
+const TTS_MODEL = "gemini-2.5-flash-preview-tts";
 const VOICE = "onyx"; // adult male
 const TRANSCRIPT_WORDS = 1750;
 const TTS_MAX_CHARS = 1900; // speaking-tts limit is 2000
@@ -128,17 +126,19 @@ function splitTranscript(text: string, max = TTS_MAX_CHARS): string[] {
   return out;
 }
 
-// Same TTS as Speaking Gym (speaking-tts): Lovable AI Gateway, openai/gpt-4o-mini-tts, mp3.
+// Same fixed server-owned speech request as Speaking Gym, direct Gemini.
 async function synthesize(text: string): Promise<Uint8Array> {
-  const res = await fetch("https://ai.gateway.lovable.dev/v1/audio/speech", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${env("LOVABLE_API_KEY")}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model: TTS_MODEL, input: text, voice: VOICE, instructions: VOICE_STYLE, response_format: "mp3" }),
+  const key = env("GEMINI_API_KEY");
+  if (!key) throw new GatewayError(401, "gemini_unconfigured");
+  const res = await fetch(`${GEMINI}/${TTS_MODEL}:generateContent`, {
+    method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+    body: JSON.stringify(speakingSpeechRequest(text, VOICE)),
   });
-  if (!res.ok) throw new GatewayError(res.status, (await res.text()).slice(0, 300));
-  const buf = new Uint8Array(await res.arrayBuffer());
-  if (buf.length < 1000) throw new GatewayError(200, "empty_audio");
-  return buf;
+  if (!res.ok) throw new GatewayError(res.status, "gemini_speech_failed");
+  const data = await res.json();
+  const audio = data?.candidates?.[0]?.content?.parts?.find((p: any) => p.inlineData?.data)?.inlineData;
+  if (!audio?.data || !String(audio.mimeType).startsWith("audio/L16")) throw new GatewayError(502, "invalid_audio_format");
+  return speechPcmToWav(audio.data);
 }
 
 // ---------- helpers ----------
@@ -164,7 +164,7 @@ function friendlyFailure(status: number, what: string, idx: number): string {
   if (idx < 0 && status === 429) return "Gemini's usage limit was reached, so the script wasn't written yet. Nothing was lost — tap Retry later (daily quota resets at midnight Pacific).";
   if (idx < 0 && status === 402) return "Gemini billing/credits are exhausted. Tap Retry once the Gemini key has quota again.";
   if (idx < 0) return "The script couldn't be written. Tap Retry.";
-  if (status === 402) return "AI credits for voice audio are exhausted. Your script and finished audio parts are saved — tap Retry after adding credits.";
+  if (status === 402) return "Gemini voice billing is unavailable. Your script and completed audio parts are saved — retry after Gemini access is restored.";
   if (status === 429) return "Voice service is busy. Your script and finished audio parts are saved — tap Retry in a few minutes.";
   if (status === 403) return "The AI service declined this request. Your completed sections are safe.";
   if (status === 401) return "Voice generation isn't configured yet. Check backend secrets.";
@@ -217,10 +217,10 @@ async function step(admin: SupabaseClient, sessionId: string): Promise<void> {
     await setS({ status: "generating_audio", progress_label: `Creating voice audio ${idx + 1} of ${secs.length}` });
     try {
       await ensureBucket(admin);
-      const mp3 = await synthesize(needAudio.text);
-      const seconds = parseMp3(mp3).seconds;
-      const path = `${s.user_id}/${sessionId}/chunk-${idx}.mp3`;
-      const up = await admin.storage.from(BUCKET).upload(path, mp3, { contentType: "audio/mpeg", upsert: true });
+      const wav = await synthesize(needAudio.text);
+      const seconds = pcmSeconds(pcmOf(wav));
+      const path = `${s.user_id}/${sessionId}/chunk-${idx}.wav`;
+      const up = await admin.storage.from(BUCKET).upload(path, wav, { contentType: "audio/wav", upsert: true });
       if (up.error) throw new Error(`storage: ${up.error.message}`);
       await admin.from("shadow_session_sections").update({ audio_path: path, duration_seconds: seconds, generation_status: "audio_done", error_message: null }).eq("id", needAudio.id);
     } catch (e) {
@@ -235,7 +235,17 @@ async function step(admin: SupabaseClient, sessionId: string): Promise<void> {
     return dispatch(sessionId);
   }
 
-  // 3) combine all chunks into one continuous mp3 and verify real duration
+  // An interrupted legacy session may contain MP3 plus new WAV chunks.
+  // Preserve old files, and rebuild only legacy chunks from the saved transcript.
+  const legacy = secs.filter(x => x.audio_path?.endsWith(".mp3"));
+  if (legacy.length && legacy.length !== secs.length) {
+    const { error } = await admin.from("shadow_session_sections").update({ audio_path: null })
+      .in("id", legacy.map(x => x.id));
+    if (error) throw error;
+    return dispatch(sessionId);
+  }
+  const legacyOnly = legacy.length > 0;
+  // 3) combine saved chunks and verify real duration
   await setS({ status: "assembling", progress_label: "Combining your recording" });
   try {
     const frames: Uint8Array[] = [];
@@ -243,15 +253,16 @@ async function step(admin: SupabaseClient, sessionId: string): Promise<void> {
     for (const x of secs) {
       const { data, error } = await admin.storage.from(BUCKET).download(x.audio_path);
       if (error || !data) throw new Error(`download chunk ${x.section_index + 1}`);
-      const p = parseMp3(new Uint8Array(await data.arrayBuffer()));
-      frames.push(...p.frames); seconds += p.seconds;
+      const bytes = new Uint8Array(await data.arrayBuffer());
+      if (legacyOnly) { const p = parseMp3(bytes); frames.push(...p.frames); seconds += p.seconds; }
+      else { const pcm = pcmOf(bytes); frames.push(pcm); seconds += pcmSeconds(pcm); }
     }
     const size = frames.reduce((a, f) => a + f.length, 0);
     const out = new Uint8Array(size);
     let o = 0;
     for (const f of frames) { out.set(f, o); o += f.length; }
-    const path = `${s.user_id}/${sessionId}/session.mp3`;
-    const up = await admin.storage.from(BUCKET).upload(path, out, { contentType: "audio/mpeg", upsert: true });
+    const path = `${s.user_id}/${sessionId}/session.${legacyOnly ? "mp3" : "wav"}`;
+    const up = await admin.storage.from(BUCKET).upload(path, legacyOnly ? out : toWav(out), { contentType: legacyOnly ? "audio/mpeg" : "audio/wav", upsert: true });
     if (up.error) throw new Error(up.error.message);
     const verified = Math.round(seconds * 10) / 10;
     console.log(JSON.stringify({ phase: "shadow_done", session: sessionId, chunks: secs.length, tts_calls: secs.length, seconds: verified, bytes: size }));

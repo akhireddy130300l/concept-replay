@@ -185,6 +185,21 @@ Deno.serve(async (req) => {
       return json({ inserted: rows.length });
     }
 
+    if (action === "active_models") {
+      const {data,error}=await admin.from("model_versions").select("id,version,algorithm,feature_order")
+        .in("status",["candidate","live"]).eq("dataset_version",body.dataset_version ?? "dataset_v1")
+        .eq("label_horizon",body.label_horizon ?? "10_session").order("created_at",{ascending:false}).limit(20);
+      if(error) throw error;
+      return json({models:data ?? []});
+    }
+    if (action === "model_artifact") {
+      if(typeof body.model_version_id!=="string" || !/^[0-9a-f-]{36}$/i.test(body.model_version_id)) return json({error:"Invalid model id"},400);
+      const {data,error}=await admin.from("model_versions").select("artifact").eq("id",body.model_version_id)
+        .in("status",["candidate","live"]).maybeSingle();
+      if(error) throw error;
+      if(!data) return json({error:"Active model not found"},404);
+      return json({artifact:data.artifact});
+    }
     if (action === "previous_model") {
       const { data, error } = await admin
         .from("model_versions")

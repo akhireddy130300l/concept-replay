@@ -1,4 +1,4 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { fetchYahooChartWithRetry, type YahooChart } from "../_shared/yahoo-chart.ts";
@@ -28,7 +28,7 @@ function json(body: unknown, status = 200) {
   });
 }
 
-async function runAutoPromotionCheck(admin: ReturnType<typeof createClient>, nowIso: string) {
+async function runAutoPromotionCheck(admin: SupabaseClient, nowIso: string) {
   const [{ data: candidates }, { data: liveModels }] = await Promise.all([
     admin
       .from("model_versions")
@@ -54,6 +54,7 @@ async function runAutoPromotionCheck(admin: ReturnType<typeof createClient>, now
     while (true) {
       const { data, error } = await admin.from("prediction_history")
         .select("actual_label, actual_return").eq("model_version_id", modelId)
+        .eq("predicted_label", "positive")
         .not("actual_label", "is", null).not("actual_return", "is", null)
         .order("id", { ascending: true }).range(offset, offset + 999);
       if (error) throw error;
@@ -62,7 +63,7 @@ async function runAutoPromotionCheck(admin: ReturnType<typeof createClient>, now
       offset += data.length;
     }
     const scoredCount = rows.length;
-    const positiveCount = rows.filter((r) => r.actual_label === "positive").length;
+    const positiveCount = rows.filter((r) => Number(r.actual_return) > 0).length;
     const avgReturnPct =
       scoredCount > 0
         ? rows.reduce((sum, r) => sum + Number(r.actual_return ?? 0), 0) / scoredCount
@@ -86,7 +87,11 @@ async function runAutoPromotionCheck(admin: ReturnType<typeof createClient>, now
   const evaluated: PromotionCandidateInput[] = [];
   for (const model of candidates) {
     const stats = await scoreModel(model.id);
-    const rawAuc = (model.metrics as Record<string, Record<string, unknown>> | null)?.test?.roc_auc;
+    const metrics = model.metrics as Record<string, Record<string, unknown>> | null;
+    // Legacy candidates lack comparable walk-forward/calibration evidence.
+    const foundations = metrics?.foundation_readiness;
+    if (foundations?.eligible !== true) continue;
+    const rawAuc = metrics?.test?.roc_auc;
     const testRocAuc = typeof rawAuc === "number" && Number.isFinite(rawAuc) ? rawAuc : null;
     const evaluation = evaluatePromotionGate({
       scoredCount: stats.scoredCount,
@@ -205,7 +210,22 @@ Deno.serve(async (req) => {
     if (qErr) throw qErr;
     // One result applies to every model predicting the same stock/date.
     // Deduplicate work, not stored predictions; preserve all model history.
-    const pendingRows = scoringGroups(rows ?? []);
+    // Include already-graded rows whose saved prices belong to a different horizon.
+    // This repairs the research display without manufacturing entry/exit prices.
+    const repairOutcomes = await admin.from("swing_training_outcomes")
+      .select("training_example_id")
+      .not("outcome_10_session", "is", null)
+      .or("sessions_elapsed.neq.10,current_price.is.null,price_at_check.is.null")
+      .order("checked_at", { ascending: false }).order("id").limit(400);
+    if (repairOutcomes.error) throw repairOutcomes.error;
+    const repairIds = (repairOutcomes.data ?? []).map(r => r.training_example_id);
+    const repairRows = repairIds.length ? await admin.from("prediction_history")
+      .select("id,ticker,prediction_date,training_example_id")
+      .in("training_example_id", repairIds).not("actual_label", "is", null)
+      .order("prediction_date", { ascending: false }).order("id").limit(1000) : { data: [], error: null };
+    if (repairRows.error) throw repairRows.error;
+    const sourceRows = [...(rows ?? []), ...(repairRows.data ?? [])];
+    const pendingRows = scoringGroups(sourceRows);
     if (pendingRows.length === 0) {
       const promotion = await runAutoPromotionCheck(admin, new Date().toISOString());
       return json({
@@ -276,8 +296,7 @@ Deno.serve(async (req) => {
           actual_label_at: nowIso,
         }, { count: "exact" })
         .eq("ticker", row.ticker)
-        .eq("prediction_date", row.prediction_date)
-        .is("actual_label", null);
+        .eq("prediction_date", row.prediction_date);
 
       if (updErr) {
         failed++;
@@ -285,7 +304,9 @@ Deno.serve(async (req) => {
       }
       updated += count ?? 0;
 
-      if (row.training_example_id && horizon === DEFAULT_HORIZON_SESSIONS) {
+      const exampleIds = [...new Set(sourceRows.filter(r => r.ticker === row.ticker && r.prediction_date === row.prediction_date)
+        .map(r => r.training_example_id).filter((id): id is string => Boolean(id)))];
+      if (exampleIds.length && horizon === DEFAULT_HORIZON_SESSIONS) {
         const { error: outcomeError } = await admin
           .from("swing_training_outcomes")
           .update({
@@ -300,8 +321,7 @@ Deno.serve(async (req) => {
             label_10_session: outcome.actualLabel,
             final_label: outcome.actualLabel,
           })
-          .eq("training_example_id", row.training_example_id)
-          .is("outcome_10_session", null);
+          .in("training_example_id", exampleIds);
         if (outcomeError) throw outcomeError;
       }
     }

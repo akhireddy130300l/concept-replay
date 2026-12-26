@@ -1,7 +1,7 @@
 // process-portfolio-research
 // JWT-disabled. Requires x-internal-dispatch header matching INTERNAL_DISPATCH_SECRET.
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { YahooRunCache } from "../_shared/yahoo-chart.ts";
 import { fetchFinnhubRecommendation, fetchFinnhubPeers } from "../_shared/finnhub.ts";
 import { classifySupport, classifyVolume, computeTechnicals, classifyRsi } from "../_shared/technicals.ts";
@@ -16,7 +16,7 @@ import {
   peerClassificationToAssessmentType,
   type AssessmentType,
 } from "../_shared/portfolio-calc.ts";
-import { fallbackInterpretation, generateInterpretation, GEMINI_MODEL, type Interpretation } from "../_shared/ai-gateway.ts";
+import { fallbackInterpretation, generateInterpretation, GEMINI_MODEL, type Interpretation } from "../_shared/gemini-interpretation.ts";
 import { renderPrivateReportHtml, sendPrivateReport, type HoldingReportRow, type PeerDetail } from "../_shared/email-private.ts";
 import { buildBuyIdeas, buildSellIdeas, featuresFrom, loadCalibration, modelMeta } from "../_shared/portfolio-actions.ts";
 
@@ -39,7 +39,7 @@ Deno.serve(async (req) => {
   const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const DISPATCH_SECRET = Deno.env.get("INTERNAL_DISPATCH_SECRET");
   const FINNHUB_KEY = Deno.env.get("FINNHUB_API_KEY");
-  const LOVABLE_KEY = Deno.env.get("LOVABLE_API_KEY");
+  const GEMINI_KEY = Deno.env.get("GEMINI_API_KEY");
   const RESEND_KEY = Deno.env.get("RESEND_API_KEY");
   if (!SUPABASE_URL || !SERVICE_ROLE || !DISPATCH_SECRET) {
     return resp(500, { error: "server_misconfigured" });
@@ -283,8 +283,8 @@ Deno.serve(async (req) => {
   let interpretation: Interpretation = fallbackInterpretation();
   let geminiOk = false;
   let aiFailureCategory: string | null = null;
-  if (LOVABLE_KEY) {
-    const ai = await generateInterpretation(evidence, LOVABLE_KEY, { requestId });
+  if (GEMINI_KEY) {
+    const ai = await generateInterpretation(evidence, GEMINI_KEY, { requestId });
     if (ai.ok) {
       interpretation = ai.data;
       toolsSucceeded.push("gemini");
@@ -293,7 +293,7 @@ Deno.serve(async (req) => {
       aiFailureCategory = ai.reason;
     }
   } else {
-    aiFailureCategory = "ai_gateway_unconfigured";
+    aiFailureCategory = "gemini_unconfigured";
   }
 
   // 8) Deterministic fallback when Gemini failed but core market data is present.
@@ -503,7 +503,7 @@ function deriveDominantAssessment(types: AssessmentType[]): AssessmentType {
   return best;
 }
 
-async function markFailed(admin: ReturnType<typeof createClient>, requestId: string, summary: string) {
+async function markFailed(admin: SupabaseClient, requestId: string, summary: string) {
   await admin.from("portfolio_research_requests").update({
     status: "failed",
     error_summary: summary,

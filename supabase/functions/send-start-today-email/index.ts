@@ -1,5 +1,6 @@
+import { deliverStableBatch } from "../_shared/start-today-delivery.ts";
 import { ownedIdeaReference } from "../_shared/opportunity-access.ts";
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import {
@@ -14,7 +15,7 @@ import {
   type OpportunityEmailItem,
   type SundayFocusItem,
 } from "../_shared/start-today.ts";
-import { searchWebSignals, synthesizeOpportunity } from "../_shared/start-today-research.ts";
+import { searchWebSignals, resilientOpportunity } from "../_shared/start-today-research.ts";
 
 function getEasternDateIso(now = new Date()): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -29,10 +30,27 @@ function getEasternDateIso(now = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
+async function sendBatch(admin: SupabaseClient, userId: string, date: string,
+  edition: "daily" | "sunday", payload: unknown, apiKey: string) {
+  const key = `start-today-${edition}-${userId}-${date}`;
+  const scope = () => admin.from("start_today_deliveries").select("payload,accepted_at")
+    .eq("user_id", userId).eq("delivery_date", date).eq("edition", edition);
+  return deliverStableBatch({ key, payload, apiKey, store: {
+    async load() { const {data,error} = await scope().maybeSingle(); if(error) throw error; return data; },
+    async save(body) { const {error} = await admin.from("start_today_deliveries").upsert({
+      user_id:userId, delivery_date:date, edition, payload:body,
+    }, {onConflict:"user_id,delivery_date,edition", ignoreDuplicates:true}); if(error) throw error; },
+    async accept() { const {error} = await admin.from("start_today_deliveries").update({accepted_at:new Date().toISOString()})
+      .eq("user_id",userId).eq("delivery_date",date).eq("edition",edition); if(error) throw error; },
+  }});
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
+
+  if (req.method !== "POST") return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -77,7 +95,8 @@ Deno.serve(async (req) => {
     if (callerUserId) {
       recipientQuery = recipientQuery.eq("user_id", callerUserId);
     }
-    const { data: recipients } = await recipientQuery.limit(10);
+    const { data: recipients, error: recipientError } = await recipientQuery;
+    if (recipientError) throw recipientError;
 
     if (!recipients?.length) {
       return new Response(JSON.stringify({ ok: true, sent: 0, reason: "no_recipients" }), {
@@ -86,8 +105,10 @@ Deno.serve(async (req) => {
     }
 
     let sentCount = 0;
+    let failedCount = 0;
     const isSundayEt = new Date(`${todayEt}T12:00:00Z`).getUTCDay() === 0;
     for (const recipient of recipients) {
+      try {
       if (isSundayEt && resendKey && recipient.report_email) {
         const { data: activeRows } = await supabase
           .from("opportunity_actions")
@@ -121,35 +142,29 @@ Deno.serve(async (req) => {
 
         if (focusItems.length > 0) {
           const html = buildSundayFocusEmailHtml(focusItems, appUrl, todayEt);
-          const emailRes = await fetch("https://api.resend.com/emails", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${resendKey}`,
-              "Content-Type": "application/json",
-              "Idempotency-Key": `start-today-sunday-${recipient.user_id}-${todayEt}`,
-            },
-            body: JSON.stringify({
+          const accepted = await sendBatch(supabase, recipient.user_id, todayEt, "sunday", {
               from: "Concept Replay <onboarding@resend.dev>",
               to: [recipient.report_email],
               subject: `Start Today · Sunday Focus Edition (${todayEt})`,
               html,
-            }),
-          });
-          if (emailRes.ok) sentCount += 1;
+          }, resendKey);
+          if (accepted) sentCount += 1;
+          else failedCount += 1;
           continue;
         }
       }
 
-      const { data: existingToday } = await supabase
+      const { data: existingToday, error: existingError } = await supabase
         .from("opportunity_ideas")
-        .select("id")
+        .select("*")
         .eq("user_id", recipient.user_id)
         .eq("sent_for", todayEt)
         .eq("is_ask_anything", false)
         .is("deleted_at", null)
-        .limit(1);
+        .order("id", { ascending: true });
 
-      if (existingToday && existingToday.length > 0) continue;
+      if (existingError) throw existingError;
+      if (existingToday?.length && existingToday.every(row => row.sent_at)) continue;
 
       const { data: priorRows } = await supabase
         .from("opportunity_ideas")
@@ -177,18 +192,31 @@ Deno.serve(async (req) => {
 
       const dailyPicks = selectDailyFields(todayEt, preferredFields);
       const createdIdeas: OpportunityEmailItem[] = [];
+      // Retry the exact saved batch; do not regenerate after a delivery failure.
+      for (const row of existingToday ?? []) {
+        const [startToken, laterToken, passToken] = await Promise.all([
+          signStartTodayActionToken({ uid: recipient.user_id, iid: row.id, act: "start" }, signingSecret),
+          signStartTodayActionToken({ uid: recipient.user_id, iid: row.id, act: "later" }, signingSecret),
+          signStartTodayActionToken({ uid: recipient.user_id, iid: row.id, act: "not_for_me" }, signingSecret),
+        ]);
+        createdIdeas.push({ ...row, actionLinks: {
+          startUrl: `${actionEndpoint}?token=${encodeURIComponent(startToken)}`,
+          laterUrl: `${actionEndpoint}?token=${encodeURIComponent(laterToken)}`,
+          passUrl: `${actionEndpoint}?token=${encodeURIComponent(passToken)}`,
+        }} as OpportunityEmailItem);
+      }
 
-      for (const pick of dailyPicks) {
+      for (const pick of existingToday?.length ? [] : dailyPicks) {
         const angleQuery = selectFieldSearchQuery(pick.field, todayEt);
         const sources = await searchWebSignals(angleQuery, 5);
-        const idea = await synthesizeOpportunity({
+        const idea = await resilientOpportunity({
           fieldLabel: pick.field.label,
           focusPrompt: `${angleQuery} (broad lens: ${pick.field.searchPrompt})`,
           sources,
           avoidTopics,
           reAlertEligibleTopics,
           isWildcard: pick.isWildcard,
-        });
+        }, todayEt);
         const baseTopicKey = normalizeTopicKey(idea.topic);
         if (!baseTopicKey || blockedKeys.has(baseTopicKey)) continue;
         const reAlertMatch = reAlertCandidates.get(baseTopicKey);
@@ -220,12 +248,13 @@ Deno.serve(async (req) => {
             is_wildcard: pick.isWildcard,
             is_ask_anything: false,
             sent_for: todayEt,
-            sent_at: new Date().toISOString(),
+            sent_at: null,
           })
           .select("id")
           .single();
 
-        if (!insertErr && inserted?.id) {
+        if (insertErr) throw insertErr;
+        if (inserted?.id) {
           const [startToken, laterToken, passToken] = await Promise.all([
             signStartTodayActionToken({ uid: recipient.user_id, iid: inserted.id, act: "start" }, signingSecret),
             signStartTodayActionToken({ uid: recipient.user_id, iid: inserted.id, act: "later" }, signingSecret),
@@ -247,27 +276,29 @@ Deno.serve(async (req) => {
 
       if (createdIdeas.length > 0 && resendKey && recipient.report_email) {
         const html = buildStartTodayEmailHtml(createdIdeas, appUrl, todayEt);
-        const emailRes = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${resendKey}`,
-            "Content-Type": "application/json",
-            "Idempotency-Key": `start-today-${recipient.user_id}-${todayEt}`,
-          },
-          body: JSON.stringify({
+        const accepted = await sendBatch(supabase, recipient.user_id, todayEt, "daily", {
             from: "Concept Replay <onboarding@resend.dev>",
             to: [recipient.report_email],
             subject: `Start Today (${todayEt}): ${createdIdeas.map((i) => i.field).join(" · ")}`,
             html,
-          }),
-        });
-        if (emailRes.ok) sentCount += 1;
-      }
+          }, resendKey);
+        if (accepted) {
+          const { error: markError } = await supabase.from("opportunity_ideas")
+            .update({ sent_at: new Date().toISOString() }).eq("user_id", recipient.user_id)
+            .in("id", createdIdeas.map(idea => idea.id));
+          if (markError) throw markError;
+          sentCount += 1;
+        } else { failedCount += 1; console.warn("Start Today provider did not accept delivery"); }
+
+      } else if (createdIdeas.length) { failedCount += 1; }
+      } catch { failedCount += 1; console.warn("Start Today recipient failed; continuing remaining recipients"); }
     }
 
-    return new Response(JSON.stringify({ ok: true, date: todayEt, sent: sentCount }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    return new Response(JSON.stringify({ ok: failedCount === 0, date: todayEt, sent: sentCount, failed: failedCount }), {
+      status: failedCount ? 502 : 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
+  } catch {
+    return new Response(JSON.stringify({ error: "Start Today delivery failed" }), { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   } finally {
     await supabase.rpc("release_run_lock", { _name: lockName });
   }

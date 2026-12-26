@@ -4,11 +4,12 @@ import { z } from "npm:zod@3";
 import { classifyGate } from "../_shared/speaking-gate.ts";
 import { testDeliveryKey, testCooldownRemaining } from "../_shared/automation-policy.ts";
 import { loadModelPredictions, summarizeModelPerformance } from "../_shared/model-performance.ts";
-import { summarizeConsensus, type ConsensusPrediction } from "../_shared/model-trades.ts";
+import { summarizeConsensus, verifiedTradePrices, type ConsensusPrediction } from "../_shared/model-trades.ts";
 
 const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("status"), timezone: z.string().max(100) }).strict(),
   z.object({ action: z.literal("model-performance") }).strict(),
+  z.object({ action: z.literal("ticker-model-evidence"), ticker: z.string().regex(/^[A-Z][A-Z0-9.-]{0,9}$/) }).strict(),
   z.object({ action: z.literal("model-predictions-detail"), modelVersionId: z.string().uuid(), status: z.enum(["all", "pending", "scored"]).default("all"), offset: z.number().int().min(0).max(100000).default(0), limit: z.number().int().min(1).max(50).default(50) }).strict(),
   z.object({ action: z.literal("model-consensus") }).strict(),
   z.object({ action: z.literal("test"), kind: z.enum(["stock", "english"]), request_id: z.string().uuid() }).strict(),
@@ -67,12 +68,39 @@ Deno.serve(async (req) => {
       }
       return json({ enabled: Boolean(access?.enabled), english, speaking: { required: speaking.data?.require_speaking_for_stock ?? true, completedToday: speaking.data?.last_completed_date === today, gate: classifyGate({ gateStartedAt: speaking.data?.speaking_gate_started_at ?? null, lastCompletedDate: speaking.data?.last_completed_date ?? null, requireSpeaking: speaking.data?.require_speaking_for_stock ?? true }) }, stock: { lastSent: deliveries.data?.find(d => d.kind === "stock" && !d.is_test && d.status === "sent")?.sent_at ?? null, nextRun: stockTopics[0]?.next_revision_date ?? null, topPick: swing?.selected_ticker ?? null }, ml: { training, model, prediction: prediction && prediction.prediction_date === eastern ? prediction : null }, cooldowns: Object.fromEntries((cooldowns.data ?? []).map(c => [c.kind, testCooldownRemaining(c.requested_at)])), lastTests: (deliveries.data ?? []).filter(d => d.is_test).slice(0, 2) });
     }
+    if (body.action === "ticker-model-evidence") {
+      if (!access?.enabled) return json({error:"Stock access is not enabled"},403);
+      const versions = await admin.from("model_versions").select("id,algorithm,version,metrics,training_job_id,dataset_version,label_horizon")
+        .in("status",["live","candidate"]).order("created_at",{ascending:false}).limit(20);
+      if (versions.error) throw versions.error;
+      const models=versions.data ?? [];
+      if(!models.length) return json({ticker:body.ticker,date:null,models:[],stale:true});
+      const latest = await admin.from("prediction_history").select("prediction_date")
+        .in("model_version_id",models.map(m=>m.id)).order("prediction_date",{ascending:false}).limit(1).maybeSingle();
+      if(latest.error) throw latest.error;
+      const date=latest.data?.prediction_date;
+      if(!date) return json({ticker:body.ticker,date:null,models:[],stale:true});
+      const predictions=await admin.from("prediction_history").select("model_version_id,predicted_probability,actual_return,actual_label")
+        .in("model_version_id",models.map(m=>m.id)).eq("ticker",body.ticker).eq("prediction_date",date).order("id");
+      if(predictions.error) throw predictions.error;
+      const age=Date.now()-Date.parse(`${date}T00:00:00Z`);
+      return json({ticker:body.ticker,date,stale:!Number.isFinite(age)||age>4*86400000||age<0,
+        sameTrainingBatch:new Set(models.map(m=>m.training_job_id)).size===1,
+        models:models.map(model=>{
+          const row=predictions.data?.find(p=>p.model_version_id===model.id);
+          const metrics=model.metrics as any;
+          return {algorithm:model.algorithm,version:model.version,probability:row?.predicted_probability ?? null,
+            returnPct:row?.actual_return ?? null,calibrated:metrics?.calibration?.fitted===true,
+            ready:metrics?.foundation_readiness?.eligible===true};
+        })});
+    }
     if (body.action === "model-predictions-detail" || body.action === "model-consensus") {
       if (!access?.enabled) return json({ error: "Stock access is not enabled for this account" }, 403);
-      const versions = await admin.from("model_versions").select("id,algorithm,status").in("status", ["live", "candidate"]).order("created_at", { ascending: false }).limit(20);
+      const versions = await admin.from("model_versions").select("id,algorithm,status,training_job_id,dataset_version,label_horizon").in("status", ["live", "candidate"]).order("created_at", { ascending: false }).limit(20);
       if (versions.error) throw versions.error;
       const models = versions.data ?? [];
       if (body.action === "model-consensus") {
+        if(new Set(models.map(m=>`${m.training_job_id}:${m.dataset_version}:${m.label_horizon}`)).size>1) return json({date:null,picks:[],reason:"mixed_training_batches"});
         const ids = models.map(m => m.id);
         if (!ids.length) return json({ date: null, picks: [] });
         const latest = await admin.from("prediction_history").select("prediction_date").in("model_version_id", ids).not("prediction_date", "is", null).order("prediction_date", { ascending: false }).limit(1).maybeSingle();
@@ -80,11 +108,12 @@ Deno.serve(async (req) => {
         const date = latest.data?.prediction_date;
         if (!date) return json({ date: null, picks: [] });
         const rows: ConsensusPrediction[] = [];
-        for (let from = 0; ; from += 1000) {
+        for (let from = 0; ;) {
           const page = await admin.from("prediction_history").select("id,ticker,model_version_id,predicted_probability").in("model_version_id", ids).eq("prediction_date", date).order("id").range(from, from + 999);
           if (page.error) throw page.error;
           rows.push(...(page.data ?? []));
-          if ((page.data?.length ?? 0) < 1000) break;
+          if (!page.data?.length) break;
+          from += page.data.length;
         }
         return json({ date, picks: summarizeConsensus(models, rows) });
       }
@@ -104,7 +133,8 @@ Deno.serve(async (req) => {
       }
       return json({ total: page.count ?? 0, offset: body.offset, limit: body.limit, picks: (page.data ?? []).map(row => {
         const outcome = row.training_example_id ? evidence.get(row.training_example_id) : undefined;
-        return { id: row.id, ticker: row.ticker, date: row.prediction_date, predictedAt: row.predicted_at, probability: row.predicted_probability, label: row.actual_label, returnPct: row.actual_return, scoredAt: row.actual_label_at, mode: row.mode, sessionsElapsed: row.actual_label !== null ? 10 : null, entryPrice: outcome?.price_at_check ?? null, exitPrice: row.actual_label !== null ? outcome?.current_price ?? null : null };
+        const prices = verifiedTradePrices(outcome, row.actual_return);
+        return { id: row.id, ticker: row.ticker, date: row.prediction_date, predictedAt: row.predicted_at, probability: row.predicted_probability, label: row.actual_label, returnPct: row.actual_return, scoredAt: row.actual_label_at, mode: row.mode, sessionsElapsed: prices ? 10 : null, entryPrice: prices?.entryPrice ?? null, exitPrice: prices?.exitPrice ?? null };
       }) });
     }
     if (body.action === "model-performance") {
@@ -114,7 +144,7 @@ Deno.serve(async (req) => {
       const models = versions.data ?? [];
       const predictions = await loadModelPredictions(models.map(model => model.id), async (ids, from, to) => {
         const page = await admin.from("prediction_history")
-          .select("model_version_id,actual_label,actual_return")
+          .select("model_version_id,predicted_label,actual_label,actual_return")
           .in("model_version_id", ids)
           .order("id", { ascending: true })
           .range(from, to);

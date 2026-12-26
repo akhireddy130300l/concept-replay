@@ -13,6 +13,16 @@ function makeSeries(startDate: string, closes: number[], highs?: number[], lows?
 }
 
 describe("computeHorizonOutcome", () => {
+  it("does not replace missing old entry data with a recent chart", () => {
+    const res = computeHorizonOutcome({predictionDate:"2026-01-01",...makeSeries("2026-02-01",Array(12).fill(100))});
+    expect(res.matured).toBe(false);
+    if (res.matured === false) expect(res.reason).toBe("missing_entry_history");
+  });
+  it("uses exactly day ten, not the latest available price", () => {
+    const res = computeHorizonOutcome({predictionDate:"2026-07-01",...makeSeries("2026-07-01",[100,100,100,100,100,100,100,100,100,100,110,50])});
+    expect(res.matured).toBe(true);
+    if (res.matured) {expect(res.exitPrice).toBe(110);expect(res.actualReturnPct).toBe(10);}
+  });
   it("stays pending when fewer than 10 trading sessions have elapsed", () => {
     const series = makeSeries("2026-11-15", [100, 101, 102, 103, 104, 105]);
     const res = computeHorizonOutcome({

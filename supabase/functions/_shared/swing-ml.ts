@@ -1,3 +1,4 @@
+import { computeHorizonOutcome } from "./prediction-outcomes.ts";
 // Swing Trader Watch — ML training data pipeline.
 // - saveTrainingExamples: one row per checked ticker per run.
 // - updateOutcomes: refresh outcome rows for examples from the last 40 sessions.
@@ -296,8 +297,10 @@ export async function updateOutcomes(admin: SupabaseClient): Promise<{ updated: 
     const fortyDaysAgo = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString();
     const { data: examples } = await admin
       .from("swing_training_examples")
-      .select("id, ticker, checked_at, current_price, upper_watch_area, lower_watch_area")
+      .select("id, ticker, checked_at, checked_date_et, historical_date, current_price, upper_watch_area, lower_watch_area")
+      .is("deleted_at", null)
       .gte("checked_at", fortyDaysAgo)
+      .order("checked_at", { ascending: false }).order("id")
       .limit(500);
     if (!examples || examples.length === 0) {
       console.log("[ml-training] outcome_update_done examples=0");
@@ -316,61 +319,33 @@ export async function updateOutcomes(admin: SupabaseClient): Promise<{ updated: 
       try {
         const chart = chartByTicker.get(ex.ticker);
         if (!chart) { failed++; continue; }
-        const checkedTs = new Date(ex.checked_at).getTime() / 1000;
-        const sinceIdx = chart.timestamps.findIndex((ts: number) => ts >= checkedTs);
-        if (sinceIdx < 0) { failed++; continue; }
-        const priceAtCheck = ex.current_price ?? chart.closes[sinceIdx] ?? null;
-        const currentPrice = chart.closes[chart.closes.length - 1];
-        const slice = {
-          highs: chart.highs.slice(sinceIdx),
-          lows: chart.lows.slice(sinceIdx),
-          closes: chart.closes.slice(sinceIdx),
+        const predictionDate = ex.historical_date ?? ex.checked_date_et;
+        const horizons = [3, 10, 20, 40].map(horizonSessions => computeHorizonOutcome({
+          predictionDate, horizonSessions, timestamps: chart.timestamps,
+          closes: chart.closes, highs: chart.highs, lows: chart.lows,
+        }));
+        const ten = horizons[1];
+        const anchor = ten.matured ? ten : horizons.find(o => o.matured);
+        if (!anchor || !anchor.matured) continue;
+        const patch: Record<string, unknown> = {
+          training_example_id: ex.id, ticker: ex.ticker, checked_at: ex.checked_at,
+          outcome_checked_at: new Date().toISOString(), sessions_elapsed: anchor.sessionsElapsed,
+          price_at_check: anchor.entryPrice, current_price: anchor.exitPrice,
+          return_pct_current: anchor.actualReturnPct, max_gain_pct: anchor.maxGainPct,
+          max_drawdown_pct: anchor.maxDrawdownPct, final_label: anchor.actualLabel,
         };
-        const sessionsElapsed = slice.closes.length - 1;
-        const maxHigh = Math.max(...slice.highs);
-        const minLow = Math.min(...slice.lows);
-        const returnPct = priceAtCheck ? ((currentPrice - priceAtCheck) / priceAtCheck) * 100 : null;
-        const maxGain = priceAtCheck ? ((maxHigh - priceAtCheck) / priceAtCheck) * 100 : 0;
-        const maxDD = priceAtCheck ? ((minLow - priceAtCheck) / priceAtCheck) * 100 : 0;
-        const target = ex.upper_watch_area;
-        const stop = ex.lower_watch_area;
-        const targetHit = typeof target === "number" && target > 0 ? maxHigh >= target : false;
-        const stopHit = typeof stop === "number" && stop > 0 ? minLow <= stop : false;
-
-        const label3 = labelFor(returnPct, targetHit, stopHit, maxGain, maxDD, sessionsElapsed, 3);
-        const label10 = labelFor(returnPct, targetHit, stopHit, maxGain, maxDD, sessionsElapsed, 10);
-        const label20 = labelFor(returnPct, targetHit, stopHit, maxGain, maxDD, sessionsElapsed, 20);
-        const label40 = labelFor(returnPct, targetHit, stopHit, maxGain, maxDD, sessionsElapsed, 40);
-        const finalLabel = label40 !== "pending" ? label40
-          : label20 !== "pending" ? label20
-          : label10 !== "pending" ? label10
-          : label3;
-
-        await admin.from("swing_training_outcomes").upsert({
-          training_example_id: ex.id,
-          ticker: ex.ticker,
-          checked_at: ex.checked_at,
-          outcome_checked_at: new Date().toISOString(),
-          sessions_elapsed: sessionsElapsed,
-          price_at_check: priceAtCheck,
-          current_price: currentPrice,
-          max_high_since_check: maxHigh,
-          min_low_since_check: minLow,
-          return_pct_current: returnPct,
-          max_gain_pct: maxGain,
-          max_drawdown_pct: maxDD,
-          target_hit: targetHit,
-          stop_hit: stopHit,
-          outcome_3_session: label3 !== "pending" ? returnPct : null,
-          outcome_10_session: sessionsElapsed >= 10 ? returnPct : null,
-          outcome_20_session: sessionsElapsed >= 20 ? returnPct : null,
-          outcome_40_session: sessionsElapsed >= 40 ? returnPct : null,
-          label_3_session: label3,
-          label_10_session: label10,
-          label_20_session: label20,
-          label_40_session: label40,
-          final_label: finalLabel,
-        }, { onConflict: "training_example_id" });
+        [3,10,20,40].forEach((h,i) => {
+          const outcome = horizons[i];
+          // Never overwrite an already-matured horizon with pending values.
+          if (outcome.matured) {
+            patch[`outcome_${h}_session`] = outcome.actualReturnPct;
+            patch[`label_${h}_session`] = outcome.actualLabel;
+          }
+        });
+        const { error: writeError } = await admin.from("swing_training_outcomes")
+          .upsert(patch, { onConflict: "training_example_id" });
+        if (writeError) throw writeError;
+        const sessionsElapsed = anchor.sessionsElapsed, finalLabel = anchor.actualLabel;
         console.log(`[ml-training] outcome_updated ticker=${ex.ticker} sessions=${sessionsElapsed} label=${finalLabel}`);
         updated++;
       } catch (e) {
@@ -395,8 +370,8 @@ export async function getMLTrainingStats(admin: SupabaseClient, savedThisRun = 0
     const startOfDay = new Date();
     startOfDay.setUTCHours(0, 0, 0, 0);
     const [savedToday, totalRows, completed, pending, totalOutcomes, completed10] = await Promise.all([
-      admin.from("swing_training_examples").select("id", { count: "exact", head: true }).gte("created_at", startOfDay.toISOString()),
-      admin.from("swing_training_examples").select("id", { count: "exact", head: true }),
+      admin.from("swing_training_examples").select("id", { count: "exact", head: true }).is("deleted_at", null).gte("created_at", startOfDay.toISOString()),
+      admin.from("swing_training_examples").select("id", { count: "exact", head: true }).is("deleted_at", null),
       admin.from("swing_training_outcomes").select("id", { count: "exact", head: true }).neq("final_label", "pending"),
       admin.from("swing_training_outcomes").select("id", { count: "exact", head: true }).eq("final_label", "pending"),
       admin.from("swing_training_outcomes").select("id", { count: "exact", head: true }),

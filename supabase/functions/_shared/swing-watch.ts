@@ -1,3 +1,4 @@
+import { newsEvidence, credibleNewsHost } from "./stock-news-evidence.ts";
 // Swing Trader Watch engine + email renderer.
 // v2: Uses Exa Search (EXA_API_KEY) for fresh news/context + deterministic
 // keyword scoring. No Gemini, no Google Search grounding.
@@ -366,7 +367,7 @@ function classifyLegalRisk(results: ExaResult[]): { classification: LegalClassif
     const combined = `${title} ${highlights}`;
     if (!LAWSUIT_HIT_RX.test(combined) && !/investigat(?:ion|ing)/i.test(combined)) continue;
     const isGeneric = GENERIC_LEGAL_RX.test(combined);
-    const isMaterial = MATERIAL_LEGAL_RX.test(combined) || (CREDIBLE_HOST_RX.test(String(r?.url || "")) && !isGeneric);
+    const isMaterial = MATERIAL_LEGAL_RX.test(combined) || (credibleNewsHost(String(r?.url || "")) && !isGeneric);
     if (isMaterial) { sawMaterial = true; materialUrl = materialUrl || r?.url; }
     else if (isGeneric) sawGeneric = true;
   }
@@ -401,18 +402,20 @@ function analyseExaResults(input: SwingTickerInput, results: ExaResult[]): Swing
 
   for (const r of results) {
     if (!r?.url) continue;
+    const evidence = newsEvidence(input, r, now);
+    if (!evidence.safeUrl) continue;
     const title = String(r.title || "");
     const highlights = Array.isArray(r.highlights) ? r.highlights.map((h) => String(h || "")) : [];
     const combined = [title, ...highlights].join(" \n ");
     if (!combined.trim()) continue;
 
-    if (r.publishedDate) {
-      const ts = Date.parse(r.publishedDate);
-      if (Number.isFinite(ts) && now - ts <= fourteenDays) hasRecent = true;
+    if (evidence.usableForSignals) {
+      hasRecent = true;
+      for (const p of POSITIVE_SIGNALS) if (p.rx.test(combined)) positive.add(p.label);
+      for (const n of NEGATIVE_SIGNALS) if (n.rx.test(combined)) negative.add(n.label);
+    } else if (evidence.companySpecific && NEGATIVE_SIGNALS.some(n => n.rx.test(combined))) {
+      negative.add("Unverified or stale negative news — manual review needed");
     }
-
-    for (const p of POSITIVE_SIGNALS) if (p.rx.test(combined)) positive.add(p.label);
-    for (const n of NEGATIVE_SIGNALS) if (n.rx.test(combined)) negative.add(n.label);
 
     const snip = (highlights[0] || title).slice(0, 240).trim();
     if (snip) {
@@ -428,7 +431,7 @@ function analyseExaResults(input: SwingTickerInput, results: ExaResult[]): Swing
   // ── Legal risk classification (generic law-firm noise vs material) ────
   let legalClassification: LegalClassification = null;
   if (negative.has("lawsuit") || negative.has("investigation")) {
-    const { classification } = classifyLegalRisk(results);
+    const { classification } = classifyLegalRisk(results.filter(r => newsEvidence(input,r,now).usableForSignals));
     legalClassification = classification;
     console.log(`[risk-classifier] ticker=${input.ticker} legal_classification=${classification ?? "unclassified"} material=${classification === "material_company_lawsuit"}`);
     if (classification === "generic_law_firm_noise") {
@@ -441,6 +444,7 @@ function analyseExaResults(input: SwingTickerInput, results: ExaResult[]): Swing
     } else if (!classification) {
       // Neither generic nor material clearly confirmed — treat as caution, not auto-reject.
       negative.delete("lawsuit");
+      negative.delete("investigation");
       negative.add("unconfirmed legal mention");
     }
   }
@@ -453,7 +457,7 @@ function analyseExaResults(input: SwingTickerInput, results: ExaResult[]): Swing
   const news_check: "passed" | "failed" | "unavailable" =
     results.length === 0 ? "unavailable"
     : hasSerious ? "failed"
-    : hasRecent || sources.length > 0 ? "passed"
+    : hasRecent ? "passed"
     : "unavailable";
 
   const risk_check: "passed" | "failed" | "unavailable" =
@@ -1249,9 +1253,11 @@ export function buildSwingSectionsHTML(r: SwingResult, appBaseUrl: string, model
     exa_limit_skipped: "Skipped (Exa limit)",
     other: "Other",
   };
-  const nearMissPool = [...r.passed, ...r.watchOnly]
-    .filter((t) => t.nearMiss || (typeof t.gapToSelected === "number" && t.gapToSelected <= 2.0))
-    .sort((a, b) => (a.gapToSelected ?? 999) - (b.gapToSelected ?? 999))
+  const nearMissPool = r.all
+    .filter(t => ["passed_not_selected", "watch_only", "needs_confirmation"].includes(t.status))
+    .filter(t => !t.deep?.red_flags?.length && t.deep?.risk_check !== "failed")
+    .filter((t) => !r.selected || t.nearMiss || (typeof t.gapToSelected === "number" && t.gapToSelected <= 2.0))
+    .sort((a, b) => b.finalScore - a.finalScore || a.ticker.localeCompare(b.ticker))
     .slice(0, 3);
   const closestSection = nearMissPool.length > 0 ? `
     <h3 style="margin:28px 0 10px 0;color:#0f172a;font-size:16px;">🟡 Closest Swing Candidates <span style="font-weight:400;color:#64748b;font-size:13px;">(top ${nearMissPool.length} near-miss — did not qualify today)</span></h3>
@@ -1267,10 +1273,7 @@ export function buildSwingSectionsHTML(r: SwingResult, appBaseUrl: string, model
     </div>` : "";
 
   // Show ALL checked tickers — no slice/limit.
-  const combined = [
-    ...(r.selected ? [r.selected] : []),
-    ...r.passed, ...r.rejected, ...r.watchOnly, ...r.failed, ...r.skipped,
-  ];
+  const combined = r.all;
 
 
   const rowsHtml = combined.map((t) => {

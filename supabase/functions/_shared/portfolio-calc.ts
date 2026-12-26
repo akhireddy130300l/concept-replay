@@ -168,7 +168,7 @@ export function computePeerAnalysis(
   const broadWeak = fallingPct >= 60 || median <= -1;
   const ownMateriallyWeaker = ownReturn1 !== null && (ownReturn1 - median) <= -1.5;
 
-  let classification: PeerAnalysis extends { classification: infer C } ? C : never;
+  let classification: Exclude<PeerClassification, "Peer analysis unavailable">;
   if (broadWeak && ownMateriallyWeaker) classification = "Mixed";
   else if (broadWeak) classification = "Broad peer-group weakness";
   else if (fallingPct < 40 && median >= 0) classification = "Stock-specific";

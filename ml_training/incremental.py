@@ -13,6 +13,7 @@ Nothing here touches model status, promotion, or shadow-only behaviour.
 from __future__ import annotations
 
 from dataclasses import dataclass, asdict
+import hashlib
 from typing import Any
 
 DEFAULT_MIN_NEW_MATURED_ROWS = 250
@@ -26,6 +27,8 @@ class DataSnapshot:
     max_decision_date: str | None
     dataset_version: str
     label_horizon: str
+    content_hash: str | None = None
+    training_contract: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -43,6 +46,8 @@ def snapshot_from_frame(df, dataset_version: str, label_horizon: str, date_col: 
         max_decision_date=max_date,
         dataset_version=dataset_version,
         label_horizon=label_horizon,
+        content_hash=hashlib.sha256(df.reindex(sorted(df.columns), axis=1).astype(str).sort_values(sorted(df.columns)).to_csv(index=False).encode()).hexdigest(),
+        training_contract="aligned-evaluation-v2",
     )
 
 
@@ -79,6 +84,7 @@ def extract_previous_snapshot(previous_model: dict | None) -> DataSnapshot | Non
             max_decision_date=(str(raw["max_decision_date"])[:10] if raw.get("max_decision_date") else None),
             dataset_version=str(raw.get("dataset_version") or ""),
             label_horizon=str(raw.get("label_horizon") or ""),
+            content_hash=raw.get("content_hash"), training_contract=raw.get("training_contract"),
         )
     return None
 
@@ -124,6 +130,11 @@ def decide(
         return result(True, "no previous registered model snapshot — training baseline", None)
     if previous.dataset_version != current.dataset_version or previous.label_horizon != current.label_horizon:
         return result(True, "dataset_version/label_horizon changed since last model", None)
+
+    if current.training_contract and current.training_contract != previous.training_contract:
+        return result(True, "training contract changed — aligned reevaluation required", None)
+    if current.matured_rows == previous.matured_rows and current.content_hash and previous.content_hash and current.content_hash != previous.content_hash:
+        return result(True, "saved training evidence changed — reevaluation required", 0)
 
     new_rows = current.matured_rows - previous.matured_rows
     if new_rows < 0:

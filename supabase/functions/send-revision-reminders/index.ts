@@ -1,3 +1,4 @@
+import { geminiChatCompletion } from "../_shared/gemini-direct.ts";
 import { sealCapability } from "../_shared/secure-capability.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -10,7 +11,7 @@ import { runSwingTraderWatch, buildSwingSectionsHTML, type SwingTickerInput } fr
 import { fetchLatestModelView, buildModelViewHTML } from "../_shared/swing-model-view.ts";
 
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
-const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
+const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const APP_BASE_URL = Deno.env.get("APP_BASE_URL") || "";
@@ -683,9 +684,9 @@ async function fetchGeminiGroundedNews(
     sentiment: "Neutral", explainsMove: false,
     summary: "No clear company-specific news found.",
   };
-  const key = Deno.env.get("LOVABLE_API_KEY");
+  const key = Deno.env.get("GEMINI_API_KEY");
   if (!key) {
-    console.log(`[watchlist] ${symbol} Gemini news skipped: missing LOVABLE_API_KEY`);
+    console.log(`[watchlist] ${symbol} Gemini news skipped: missing GEMINI_API_KEY`);
     return empty;
   }
 
@@ -744,18 +745,11 @@ Case 3 — no current company-specific news:
   console.log(`[watchlist] ${symbol} Gemini prompt sent (${prompt.length} chars)`);
 
   try {
-    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${key}`,
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
+    const res = await geminiChatCompletion({
+        model: "gemini-2.5-flash",
         messages: [{ role: "user", content: prompt }],
         tools: [{ google_search: {} }],
-      }),
-    });
+      });
     if (!res.ok) {
       const errBody = await res.text().catch(() => "");
       console.log(`[watchlist] ${symbol} Gemini news HTTP ${res.status}: ${errBody.slice(0, 300)}`);
@@ -2611,14 +2605,8 @@ async function generateTopicDescription(topic: string, preview = false): Promise
   }
 
   try {
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
+    const response = await geminiChatCompletion({
+        model: "gemini-2.5-flash",
         messages: [
           {
             role: "system",
@@ -2708,8 +2696,7 @@ STRICT OUTPUT RULES (all buckets):
           },
 
         ],
-      }),
-    });
+      });
 
     if (!response.ok) {
       console.error("AI API error:", response.status, await response.text());
@@ -2749,14 +2736,8 @@ async function generateMCQ(topic: string): Promise<MCQ | null> {
   }
 
   try {
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
+    const response = await geminiChatCompletion({
+        model: "gemini-2.5-flash",
         messages: [
           {
             role: "system",
@@ -2769,8 +2750,7 @@ async function generateMCQ(topic: string): Promise<MCQ | null> {
 The correct answer must exactly match one of the options. Make the question test understanding, not just memorization.`,
           },
         ],
-      }),
-    });
+      });
 
     if (!response.ok) {
       console.error("MCQ generation failed:", response.status);

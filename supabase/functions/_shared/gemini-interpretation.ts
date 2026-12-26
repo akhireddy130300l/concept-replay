@@ -1,10 +1,9 @@
-// Lovable AI Gateway wrapper for Gemini structured-JSON calls.
-// Uses the verified model: google/gemini-2.5-flash.
+// Direct Gemini structured research interpretation.
+import { geminiGenerate } from "./gemini-direct.ts";
 
 import { z } from "https://deno.land/x/zod@v3.23.8/mod.ts";
 
-export const GEMINI_MODEL = "google/gemini-2.5-flash";
-const GATEWAY_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
+export const GEMINI_MODEL = "gemini-2.5-flash";
 
 export const InterpretationSchema = z.object({
   status: z.enum([
@@ -33,7 +32,7 @@ export type GenerateInterpretationResult =
   | { ok: true; data: Interpretation; attempts: number; elapsedMs: number; httpStatus: number }
   | {
       ok: false;
-      reason: string;            // safe failure category (e.g. ai_gateway_timeout)
+      reason: string;            // safe failure category (e.g. gemini_timeout)
       attempts: number;
       elapsedMs: number;
       httpStatus: number | null;
@@ -93,7 +92,7 @@ function safeParseInterpretation(content: string):
 
 async function callOnce(
   evidenceJson: unknown,
-  lovableApiKey: string,
+  geminiApiKey: string,
   timeoutMs: number,
 ): Promise<{ httpStatus: number | null; rawContent: string | null; reason?: string }> {
   const system = [
@@ -116,43 +115,21 @@ async function callOnce(
   ].join(" ");
 
   try {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), timeoutMs);
-    const res = await fetch(GATEWAY_URL, {
-      method: "POST",
-      signal: ctrl.signal,
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${lovableApiKey}` },
-      body: JSON.stringify({
-        model: GEMINI_MODEL,
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: JSON.stringify(evidenceJson) },
-        ],
-        response_format: { type: "json_object" },
-      }),
-    });
-    clearTimeout(t);
-    const status = res.status;
-    let bodyJson: any = null;
-    try { bodyJson = await res.json(); } catch { /* ignore */ }
-    if (status !== 200) {
-      return { httpStatus: status, rawContent: null };
-    }
-    const content = bodyJson?.choices?.[0]?.message?.content;
-    if (typeof content !== "string" || content.trim().length === 0) {
-      return { httpStatus: status, rawContent: null, reason: "ai_empty_response" };
-    }
-    return { httpStatus: status, rawContent: content };
+    const content = await geminiGenerate({ prompt: JSON.stringify(evidenceJson), system,
+      apiKey: geminiApiKey, timeoutMs, json: true });
+    return { httpStatus: 200, rawContent: content };
   } catch (e) {
     const msg = e instanceof Error ? e.message : "unknown";
-    if (/abort|timeout/i.test(msg)) return { httpStatus: null, rawContent: null, reason: "ai_gateway_timeout" };
-    return { httpStatus: null, rawContent: null, reason: `ai_gateway_network` };
+    const status = Number(msg.match(/^gemini_http_(\d+)$/)?.[1]);
+    if (status) return { httpStatus: status, rawContent: null };
+    if (/abort|timeout/i.test(msg)) return { httpStatus: null, rawContent: null, reason: "gemini_timeout" };
+    return { httpStatus: null, rawContent: null, reason: `gemini_network` };
   }
 }
 
 export async function generateInterpretation(
   evidenceJson: unknown,
-  lovableApiKey: string,
+  geminiApiKey: string,
   opts: { requestId?: string; timeoutMs?: number } = {},
 ): Promise<GenerateInterpretationResult> {
   const timeoutMs = opts.timeoutMs ?? 20000;
@@ -161,37 +138,37 @@ export async function generateInterpretation(
 
   for (let attempt = 1; attempt <= 2; attempt++) {
     const attemptStart = Date.now();
-    const r = await callOnce(evidenceJson, lovableApiKey, timeoutMs);
+    const r = await callOnce(evidenceJson, geminiApiKey, timeoutMs);
     const elapsed = Date.now() - attemptStart;
     const status = r.httpStatus;
 
     // Permanent failures: do not retry.
     if (status !== null && status >= 400 && status < 500 && status !== 429) {
       console.log(JSON.stringify({
-        phase: "ai_gateway", request_id: requestId, model: GEMINI_MODEL,
-        attempt, http_status: status, elapsed_ms: elapsed, failure_category: "ai_gateway_4xx",
+        phase: "gemini", request_id: requestId, model: GEMINI_MODEL,
+        attempt, http_status: status, elapsed_ms: elapsed, failure_category: "gemini_4xx",
       }));
       return {
-        ok: false, reason: "ai_gateway_4xx",
+        ok: false, reason: "gemini_4xx",
         attempts: attempt, elapsedMs: Date.now() - startedAt, httpStatus: status,
       };
     }
 
     // Retryable: timeout / 429 / 5xx / network. Allow ONE retry (attempt 1).
     const retryable =
-      r.reason === "ai_gateway_timeout" ||
-      r.reason === "ai_gateway_network" ||
+      r.reason === "gemini_timeout" ||
+      r.reason === "gemini_network" ||
       status === 429 ||
       (status !== null && status >= 500 && status < 600);
 
     if (r.rawContent === null) {
       let category: string;
-      if (status === 429) category = "ai_gateway_429";
-      else if (status !== null && status >= 500) category = "ai_gateway_5xx";
-      else category = r.reason ?? "ai_gateway_unknown";
+      if (status === 429) category = "gemini_429";
+      else if (status !== null && status >= 500) category = "gemini_5xx";
+      else category = r.reason ?? "gemini_unknown";
 
       console.log(JSON.stringify({
-        phase: "ai_gateway", request_id: requestId, model: GEMINI_MODEL,
+        phase: "gemini", request_id: requestId, model: GEMINI_MODEL,
         attempt, http_status: status, elapsed_ms: elapsed, failure_category: category,
       }));
 
@@ -209,7 +186,7 @@ export async function generateInterpretation(
     const parsed = safeParseInterpretation(r.rawContent);
     if (parsed.ok) {
       console.log(JSON.stringify({
-        phase: "ai_gateway", request_id: requestId, model: GEMINI_MODEL,
+        phase: "gemini", request_id: requestId, model: GEMINI_MODEL,
         attempt, http_status: status ?? 200, elapsed_ms: elapsed, failure_category: null,
         fallback_used: false,
       }));
@@ -217,7 +194,7 @@ export async function generateInterpretation(
     }
     // ai_invalid_json or ai_schema_validation_failed -> permanent, do NOT retry.
     console.log(JSON.stringify({
-      phase: "ai_gateway", request_id: requestId, model: GEMINI_MODEL,
+      phase: "gemini", request_id: requestId, model: GEMINI_MODEL,
       attempt, http_status: status ?? 200, elapsed_ms: elapsed,
       failure_category: parsed.reason,
       zod_issue_paths: parsed.zodIssuePaths,
@@ -229,7 +206,7 @@ export async function generateInterpretation(
     };
   }
 
-  return { ok: false, reason: "ai_gateway_unknown", attempts: 2, elapsedMs: Date.now() - startedAt, httpStatus: null };
+  return { ok: false, reason: "gemini_unknown", attempts: 2, elapsedMs: Date.now() - startedAt, httpStatus: null };
 }
 
 export function fallbackInterpretation(): Interpretation {

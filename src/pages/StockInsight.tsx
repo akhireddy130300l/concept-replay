@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 
 import { StockResearchLayout } from "@/components/layouts/StockResearchLayout";
+import { StockModelEvidence } from "@/components/StockModelEvidence";
 
 type Insight = {
   ticker: string;
@@ -182,6 +183,7 @@ const StockInsight = () => {
         </Button>
       </div>
 
+      {ticker && <StockModelEvidence ticker={ticker} />}
       <Card className="mb-4 border-border/70 bg-card/80">
         <CardContent className="p-4 sm:p-5">
           <form onSubmit={handleTickerSubmit} className="flex flex-col sm:flex-row gap-3 sm:items-end">

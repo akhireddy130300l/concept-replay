@@ -85,6 +85,27 @@
       "when": 1798326392685,
       "tag": "0011_secure_speaking_completion_and_disabled_access",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798327046498,
+      "tag": "0012_archive_duplicate_training_snapshots",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798327241877,
+      "tag": "0013_persist_start_today_delivery_batches",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798327671007,
+      "tag": "0014_stage_verified_swing_outcomes",
+      "breakpoints": true
     }
   ]
 }

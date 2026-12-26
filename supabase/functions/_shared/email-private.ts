@@ -6,7 +6,7 @@ import { classifyPeerCondition } from "./portfolio-calc.ts";
 import type { Technicals, SupportCondition, VolumeCondition, RsiCategory } from "./technicals.ts";
 import { classifyRsi, rsiWording } from "./technicals.ts";
 import type { AnalystRecommendation } from "./finnhub.ts";
-import type { Interpretation } from "./ai-gateway.ts";
+import type { Interpretation } from "./gemini-interpretation.ts";
 import type { ActionPlan } from "./portfolio-actions.ts";
 
 

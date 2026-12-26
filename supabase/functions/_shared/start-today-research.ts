@@ -1,3 +1,5 @@
+declare const Deno: { env: { get(name: string): string | undefined } };
+import { geminiGenerate } from "./gemini-direct.ts";
 import {
   buildFallbackKickstartPlan,
   type KickstartStep,
@@ -93,8 +95,8 @@ export async function synthesizeOpportunity(params: {
   reAlertEligibleTopics?: string[];
   isWildcard?: boolean;
 }): Promise<ResearchedOpportunity> {
-  const apiKey = Deno.env.get("LOVABLE_API_KEY");
-  if (!apiKey) throw new Error("LOVABLE_API_KEY is not configured");
+  const apiKey = Deno.env.get("GEMINI_API_KEY");
+  if (!apiKey) throw new Error("gemini_unconfigured");
 
   const sourcesList = params.sources.length
     ? params.sources.map((s, i) => `[${i + 1}] ${s.title} (${s.url})`).join("\n")
@@ -126,43 +128,10 @@ export async function synthesizeOpportunity(params: {
     `Current public signals:\n${sourcesList}`,
   ].filter(Boolean).join("\n\n");
 
-  const res = await fetch("https://ai.gateway.lovable.dev/v1/responses", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: "openai/gpt-6-astra",
-      reasoning: { effort: "low" },
-      max_output_tokens: 1200,
-      input: [
-        { role: "system", content: systemText },
-        { role: "user", content: userText },
-      ],
-      text: {
-        format: {
-          type: "json_schema",
-          name: "start_today_opportunity",
-          strict: true,
-          schema: IDEA_JSON_SCHEMA,
-        },
-      },
-    }),
-  });
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new Error(`AI Gateway ${res.status}: ${errText.slice(0, 240)}`);
-  }
-
-  const payload = await res.json();
-  const outputText =
-    typeof payload?.output_text === "string"
-      ? payload.output_text
-      : payload?.output?.find((o: { type?: string }) => o.type === "message")?.content?.[0]?.text ?? "";
-
+  const outputText = await geminiGenerate({ apiKey, system: systemText,
+    prompt: `${userText}\n\nReturn JSON matching this exact schema: ${JSON.stringify(IDEA_JSON_SCHEMA)}`, json: true, maxTokens: 1200 });
   const parsed = JSON.parse(outputText) as Omit<ResearchedOpportunity, "sources">;
+  validateOpportunity(parsed);
   return {
     ...parsed,
     field: params.fieldLabel,
@@ -195,47 +164,13 @@ export async function generateKickstartRoadmap(params: {
   firstStep: string;
   field: string;
 }): Promise<KickstartStep[]> {
-  const apiKey = Deno.env.get("LOVABLE_API_KEY");
+  const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!apiKey) return buildFallbackKickstartPlan(params.topic, params.firstStep);
 
   try {
-    const res = await fetch("https://ai.gateway.lovable.dev/v1/responses", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "openai/gpt-6-astra",
-        reasoning: { effort: "low" },
-        max_output_tokens: 700,
-        input: [
-          {
-            role: "system",
-            content:
-              "Create a practical 7-day kickstart micro-plan where each day takes 15 minutes or less. Day 1 must be the provided first step. Keep each step short (under 110 characters), concrete, and beginner-friendly.",
-          },
-          {
-            role: "user",
-            content: `Field: ${params.field}\nTopic: ${params.topic}\nDay 1 first step: ${params.firstStep}`,
-          },
-        ],
-        text: {
-          format: {
-            type: "json_schema",
-            name: "kickstart_roadmap",
-            strict: true,
-            schema: KICKSTART_JSON_SCHEMA,
-          },
-        },
-      }),
-    });
-    if (!res.ok) return buildFallbackKickstartPlan(params.topic, params.firstStep);
-    const payload = await res.json();
-    const outputText =
-      typeof payload?.output_text === "string"
-        ? payload.output_text
-        : payload?.output?.find((o: { type?: string }) => o.type === "message")?.content?.[0]?.text ?? "";
+    const outputText = await geminiGenerate({ apiKey, json: true, maxTokens: 700,
+      system: "Create a practical 7-day kickstart micro-plan, 15 minutes per day. Return JSON {steps:[{day,title}]}. Day 1 must be the supplied first step.",
+      prompt: `Field: ${params.field}\nTopic: ${params.topic}\nDay 1: ${params.firstStep}` });
     const parsed = JSON.parse(outputText) as { steps?: Array<{ day: number; title: string }> };
     if (!Array.isArray(parsed.steps) || parsed.steps.length < 7) {
       return buildFallbackKickstartPlan(params.topic, params.firstStep);
@@ -248,4 +183,29 @@ export async function generateKickstartRoadmap(params: {
   } catch {
     return buildFallbackKickstartPlan(params.topic, params.firstStep);
   }
+}
+export function validateOpportunity(value: unknown): asserts value is Omit<ResearchedOpportunity, "sources"> {
+  if (!value || typeof value !== "object") throw new Error("invalid_opportunity");
+  const v = value as Record<string, unknown>;
+  for (const key of ["field", "topic", "why_rising", "five_year_vision", "first_step", "cost_estimate", "time_estimate"]) {
+    if (typeof v[key] !== "string" || !(v[key] as string).trim() || (v[key] as string).length > 3000) throw new Error("invalid_opportunity");
+  }
+  for (const key of ["real_examples", "signals"]) {
+    if (!Array.isArray(v[key]) || (v[key] as unknown[]).length > 12 || !(v[key] as unknown[]).every(x => typeof x === "string" && x.length <= 1000)) throw new Error("invalid_opportunity");
+  }
+  if (!["Beginner", "Moderate", "Challenging"].includes(String(v.difficulty)) || !["early_wave", "inflection_point", "evergreen"].includes(String(v.opportunity_stage))) throw new Error("invalid_opportunity");
+}
+// Honest, deterministic practice idea, not fabricated current research.
+export function fallbackOpportunity(field: string, date: string): ResearchedOpportunity {
+  return { field, topic: `${field}: 15-minute exploration (${date})`,
+    why_rising: "Fresh research is temporarily unavailable. This is a practice exercise, not a verified rising opportunity.",
+    five_year_vision: "A small repeatable learning habit can build useful knowledge over time; outcomes are not guaranteed.",
+    real_examples: [], first_step: `Spend 15 minutes listing one real problem in ${field} and one trustworthy source to investigate it.`,
+    difficulty: "Beginner", cost_estimate: "No purchase required", time_estimate: "15 minutes",
+    signals: ["Fallback exercise — current signals not verified"], opportunity_stage: "evergreen", sources: [] };
+}
+export async function resilientOpportunity(params: Parameters<typeof synthesizeOpportunity>[0], date: string,
+  generate = synthesizeOpportunity): Promise<ResearchedOpportunity> {
+  try { return await generate(params); }
+  catch { console.warn("Start Today: fresh research unavailable; using labelled practice exercise"); return fallbackOpportunity(params.fieldLabel, date); }
 }

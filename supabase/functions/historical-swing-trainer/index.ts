@@ -1,3 +1,4 @@
+import { computeHorizonOutcome } from "../_shared/prediction-outcomes.ts";
 // Historical Swing Trader replay engine.
 //
 // Purpose: fill swing_training_examples + swing_training_outcomes with
@@ -412,22 +413,22 @@ async function finalizeDay(runId: string, day: string, universeCount: number, to
       await admin.from("ml_data_quality_log").insert({ run_id: runId, ticker: s.ticker, historical_date: day, reason: "insufficient_future_bars", details: { sessions: sessionsElapsed } });
       continue;
     }
-    const maxHigh = Math.max(...future.map((b) => b.high));
-    const minLow = Math.min(...future.map((b) => b.low));
-    const currentPrice = future[future.length - 1].close;
-    const returnPct = pctChange(entry, currentPrice);
-    const maxGain = pctChange(entry, maxHigh);
-    const maxDD = pctChange(entry, minLow);
-    const targetHit = maxHigh >= target;
-    const stopHit = minLow <= stop;
-    const label3 = labelFor(returnPct, targetHit, stopHit, maxGain, maxDD, sessionsElapsed, 3);
-    const label10 = labelFor(returnPct, targetHit, stopHit, maxGain, maxDD, sessionsElapsed, 10);
-    const label20 = labelFor(returnPct, targetHit, stopHit, maxGain, maxDD, sessionsElapsed, 20);
-    const label40 = labelFor(returnPct, targetHit, stopHit, maxGain, maxDD, sessionsElapsed, 40);
-    const finalLabel = label40 !== "pending" ? label40 : label20 !== "pending" ? label20 : label10 !== "pending" ? label10 : label3;
-    const exitIdx = Math.min(future.length - 1, 40);
-    const exitPrice = future[exitIdx].close;
-    const exitDate = iso(new Date(future[exitIdx].ts * 1000));
+    const horizons = [3,10,20,40].map(horizonSessions => computeHorizonOutcome({
+      predictionDate: day, horizonSessions, timestamps:s.bars.map(b=>b.ts),
+      closes:s.bars.map(b=>b.close), highs:s.bars.map(b=>b.high), lows:s.bars.map(b=>b.low),
+    }));
+    const ten = horizons[1];
+    const anchor = ten.matured ? ten : horizons.find(o=>o.matured);
+    if(!anchor || !anchor.matured) continue;
+    const maxHigh = entry * (1 + anchor.maxGainPct/100);
+    const minLow = entry * (1 + anchor.maxDrawdownPct/100);
+    const currentPrice = anchor.exitPrice, returnPct = anchor.actualReturnPct;
+    const maxGain=anchor.maxGainPct, maxDD=anchor.maxDrawdownPct;
+    const targetHit=maxHigh>=target, stopHit=minLow<=stop;
+    const [label3,label10,label20,label40]=horizons.map(o=>o.matured ? o.actualLabel : "pending");
+    const finalLabel=anchor.actualLabel;
+    const exitPrice=anchor.exitPrice;
+    const exitDate=iso(new Date(s.bars[s.asOfIdx+anchor.sessionsElapsed].ts*1000));
     const riskAdjustedReturn = Math.abs(maxDD) > 0 ? returnPct / Math.abs(maxDD) : returnPct;
     const whyPrediction = {
       technical_score: technicalScore,
@@ -546,15 +547,15 @@ async function finalizeDay(runId: string, day: string, universeCount: number, to
       training_example_id: ins.id, ticker: s.ticker,
       checked_at: new Date(day + "T20:00:00Z").toISOString(),
       outcome_checked_at: new Date().toISOString(),
-      sessions_elapsed: sessionsElapsed,
+      sessions_elapsed: anchor.sessionsElapsed,
       price_at_check: entry, current_price: currentPrice,
       max_high_since_check: maxHigh, min_low_since_check: minLow,
       return_pct_current: returnPct, max_gain_pct: maxGain, max_drawdown_pct: maxDD,
       target_hit: targetHit, stop_hit: stopHit,
-      outcome_3_session: sessionsElapsed >= 3 ? returnPct : null,
-      outcome_10_session: sessionsElapsed >= 10 ? returnPct : null,
-      outcome_20_session: sessionsElapsed >= 20 ? returnPct : null,
-      outcome_40_session: sessionsElapsed >= 40 ? returnPct : null,
+      outcome_3_session: horizons[0].matured ? horizons[0].actualReturnPct : null,
+      outcome_10_session: horizons[1].matured ? horizons[1].actualReturnPct : null,
+      outcome_20_session: horizons[2].matured ? horizons[2].actualReturnPct : null,
+      outcome_40_session: horizons[3].matured ? horizons[3].actualReturnPct : null,
       label_3_session: label3, label_10_session: label10, label_20_session: label20, label_40_session: label40,
       final_label: finalLabel,
     }, { onConflict: "training_example_id" });

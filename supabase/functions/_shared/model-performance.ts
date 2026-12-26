@@ -10,6 +10,7 @@ export interface PredictionOutcomeRow {
   model_version_id: string | null;
   actual_label: string | null;
   actual_return: number | null;
+  predicted_label?: string | null;
 }
 
 // Keep requests within the Data API row limit; never return partial counts.
@@ -20,10 +21,11 @@ export async function loadModelPredictions(
   if (modelIds.length === 0) return [];
   const pageSize = 1000;
   const rows: PredictionOutcomeRow[] = [];
-  for (let from = 0; ; from += pageSize) {
+  for (let from = 0; ;) {
     const page = await fetchPage(modelIds, from, from + pageSize - 1);
     rows.push(...page);
-    if (page.length < pageSize) return rows;
+    if (page.length === 0) return rows;
+    from += page.length;
   }
 }
 
@@ -40,6 +42,9 @@ export interface ModelPerformanceSummary {
   pending: number;
   winRate: number | null;
   avgReturnPct: number | null;
+  positivePicksScored: number;
+  foundationReady: boolean;
+  readinessReasons: string[];
 }
 
 function readTestRocAuc(metrics: unknown): number | null {
@@ -61,8 +66,9 @@ export function summarizeModelPerformance(
   const items = versions.map((version) => {
     const rows = predictions.filter((p) => p.model_version_id === version.id);
     const scored = rows.filter((p) => p.actual_label !== null);
-    const wins = scored.filter((p) => p.actual_label === "positive").length;
-    const returns = scored
+    const selected = scored.filter(p => p.predicted_label === "positive" && p.actual_return !== null && Number.isFinite(p.actual_return));
+    const wins = selected.filter(p => p.actual_return! > 0).length;
+    const returns = selected
       .map((p) => p.actual_return)
       .filter((r): r is number => typeof r === "number" && Number.isFinite(r));
     return {
@@ -76,7 +82,10 @@ export function summarizeModelPerformance(
       predictions: rows.length,
       scored: scored.length,
       pending: rows.length - scored.length,
-      winRate: scored.length > 0 ? round4(wins / scored.length) : null,
+      winRate: selected.length > 0 ? round4(wins / selected.length) : null,
+      positivePicksScored: selected.length,
+      foundationReady: (version.metrics as any)?.foundation_readiness?.eligible === true,
+      readinessReasons: (version.metrics as any)?.foundation_readiness?.reasons ?? ["Awaiting aligned walk-forward and calibration evaluation"],
       avgReturnPct: returns.length > 0 ? round4(returns.reduce((a, b) => a + b, 0) / returns.length) : null,
     };
   });

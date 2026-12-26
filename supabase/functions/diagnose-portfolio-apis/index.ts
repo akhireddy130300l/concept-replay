@@ -1,3 +1,4 @@
+import { geminiChatCompletion } from "../_shared/gemini-direct.ts";
 // Phase 0 diagnostic — read-only. No DB writes, no emails, no portfolio records.
 //
 // Security:
@@ -18,7 +19,7 @@ const CORS = {
     "authorization, x-client-info, apikey, content-type, x-diag-key",
 };
 
-const GEMINI_MODEL = "google/gemini-2.5-flash";
+const GEMINI_MODEL = "gemini-2.5-flash";
 const MIN_SESSIONS_REQUIRED = 20;
 const TICKER_RE = /^[A-Z][A-Z0-9.\-]{0,9}$/;
 
@@ -218,23 +219,19 @@ async function testFinnhubPeers(symbol: string) {
 }
 
 async function testGeminiStructured() {
-  const key = Deno.env.get("LOVABLE_API_KEY");
+  const key = Deno.env.get("GEMINI_API_KEY");
   if (!key) {
-    return { endpoint: `gemini.structured_json(${GEMINI_MODEL})`, http_status: null, available: false, safe_error_summary: "missing_LOVABLE_API_KEY" };
+    return { endpoint: `gemini.structured_json(${GEMINI_MODEL})`, http_status: null, available: false, safe_error_summary: "missing_GEMINI_API_KEY" };
   }
   try {
-    const res = await withTimeout(fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify({
+    const res = await withTimeout(geminiChatCompletion({
         model: GEMINI_MODEL,
         messages: [
           { role: "system", content: 'Return JSON only. Schema: {"ok": boolean, "note": string}. No prose.' },
           { role: "user", content: 'Return exactly {"ok": true, "note": "diagnostic"} as strict JSON.' },
         ],
         response_format: { type: "json_object" },
-      }),
-    }), 15000);
+      }), 15000);
     let json: any = null;
     try { json = await res.json(); } catch { /* ignore */ }
     const content = json?.choices?.[0]?.message?.content;

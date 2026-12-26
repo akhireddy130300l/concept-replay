@@ -57,16 +57,16 @@ def candidate_estimators():
         max_iter=2000, class_weight="balanced", random_state=42,
     )
     et = ExtraTreesClassifier(
-        n_estimators=400, max_depth=8, min_samples_leaf=15,
-        class_weight="balanced", random_state=42, n_jobs=-1,
+        n_estimators=400, max_depth=5, min_samples_leaf=30,
+        class_weight="balanced", random_state=42, n_jobs=2,
     )
     hgb = HistGradientBoostingClassifier(
-        max_iter=300, learning_rate=0.03, max_depth=5, min_samples_leaf=20,
+        max_iter=300, learning_rate=0.03, max_depth=3, min_samples_leaf=30,
         class_weight="balanced", random_state=42,
     )
     mlp = MLPClassifier(
-        hidden_layer_sizes=(64, 32), activation="relu", alpha=1e-2,
-        max_iter=500, early_stopping=True, random_state=42,
+        hidden_layer_sizes=(32,), activation="relu", alpha=0.1,
+        max_iter=500, early_stopping=False, random_state=42,
     )
     est = [
         ("logistic_regression", lr),
@@ -77,26 +77,26 @@ def candidate_estimators():
     ]
     ensemble_members = [
         ("lr", LogisticRegression(max_iter=2000, class_weight="balanced", C=0.5)),
-        ("et", ExtraTreesClassifier(n_estimators=200, max_depth=8, min_samples_leaf=15, class_weight="balanced", random_state=42, n_jobs=-1)),
-        ("hgb", HistGradientBoostingClassifier(max_iter=200, learning_rate=0.03, max_depth=5, min_samples_leaf=20, class_weight="balanced", random_state=42)),
-        ("mlp", MLPClassifier(hidden_layer_sizes=(64, 32), activation="relu", alpha=1e-2, max_iter=400, early_stopping=True, random_state=42)),
+        ("et", ExtraTreesClassifier(n_estimators=200, max_depth=5, min_samples_leaf=30, class_weight="balanced", random_state=42, n_jobs=2)),
+        ("hgb", HistGradientBoostingClassifier(max_iter=200, learning_rate=0.03, max_depth=3, min_samples_leaf=30, class_weight="balanced", random_state=42)),
+        ("mlp", MLPClassifier(hidden_layer_sizes=(32,), activation="relu", alpha=0.1, max_iter=400, early_stopping=False, random_state=42)),
     ]
     try:
         from imblearn.ensemble import BalancedRandomForestClassifier
 
         est.append(("balanced_random_forest", BalancedRandomForestClassifier(
-            n_estimators=400, max_depth=6, min_samples_leaf=20,
-            sampling_strategy="auto", replacement=True, bootstrap=False, random_state=42, n_jobs=-1)))
+            n_estimators=400, max_depth=5, min_samples_leaf=30,
+            sampling_strategy="auto", replacement=True, bootstrap=False, random_state=42, n_jobs=2)))
     except Exception as exc:  # pragma: no cover
         print(f"[train] BalancedRandomForest unavailable: {exc}")
     try:
         from lightgbm import LGBMClassifier
 
         est.append(("lightgbm", LGBMClassifier(
-            n_estimators=400, learning_rate=0.03, num_leaves=15, min_child_samples=30,
+            n_estimators=400, learning_rate=0.03, num_leaves=7, min_child_samples=40, reg_lambda=2.0, n_jobs=2,
             subsample=0.8, colsample_bytree=0.8, class_weight="balanced", random_state=42, verbose=-1)))
         ensemble_members.append(("lgbm", LGBMClassifier(
-            n_estimators=200, learning_rate=0.03, num_leaves=15, min_child_samples=30,
+            n_estimators=200, learning_rate=0.03, num_leaves=7, min_child_samples=40, reg_lambda=2.0, n_jobs=2,
             subsample=0.8, colsample_bytree=0.8, class_weight="balanced", random_state=42, verbose=-1)))
     except Exception as exc:  # pragma: no cover
         print(f"[train] LightGBM unavailable: {exc}")
@@ -104,10 +104,10 @@ def candidate_estimators():
         from xgboost import XGBClassifier
 
         est.append(("xgboost", XGBClassifier(
-            n_estimators=400, learning_rate=0.03, max_depth=4, subsample=0.8,
+            n_estimators=400, learning_rate=0.03, max_depth=3, reg_lambda=2.0, min_child_weight=10, n_jobs=2, subsample=0.8,
             colsample_bytree=0.8, eval_metric="logloss", random_state=42)))
         ensemble_members.append(("xgb", XGBClassifier(
-            n_estimators=200, learning_rate=0.03, max_depth=4, subsample=0.8,
+            n_estimators=200, learning_rate=0.03, max_depth=3, reg_lambda=2.0, min_child_weight=10, n_jobs=2, subsample=0.8,
             colsample_bytree=0.8, eval_metric="logloss", random_state=42)))
     except Exception as exc:  # pragma: no cover
         print(f"[train] XGBoost unavailable: {exc}")
@@ -115,7 +115,7 @@ def candidate_estimators():
         from catboost import CatBoostClassifier
 
         est.append(("catboost", CatBoostClassifier(
-            iterations=400, learning_rate=0.03, depth=5,
+            iterations=400, learning_rate=0.03, depth=4, l2_leaf_reg=6, thread_count=2,
             auto_class_weights="Balanced", allow_writing_files=False,
             random_seed=42, verbose=0)))
     except Exception as exc:  # pragma: no cover
@@ -136,6 +136,15 @@ def encode_artifact(pipeline: Pipeline) -> dict:
         "bytes": len(raw),
         "sklearn_pickle_b64": base64.b64encode(raw).decode("ascii"),
     }
+
+
+def encode_calibrator(calibrator: ProbabilityCalibrator) -> dict:
+    if not calibrator.is_fitted:
+        return {"fitted": False}
+    buf = io.BytesIO()
+    joblib.dump(calibrator, buf)
+    return {"fitted": True, "format": "joblib+gzip+base64",
+            "sklearn_pickle_b64": base64.b64encode(gzip.compress(buf.getvalue())).decode("ascii")}
 
 
 def feature_importance(name: str, pipeline: Pipeline) -> dict:
@@ -188,6 +197,10 @@ def main() -> int:
         )
         log(f"[train] incremental gate: {decision.reason}")
         if not decision.should_train:
+            shadow = data.load_unmatured(settings)
+            if not settings.dry_run:
+                refreshed = registry.refresh_active_predictions(settings, shadow, features.prepare_frame, log)
+                log(f"[train] skipped refit, refreshed {sum(r.get('ok',False) for r in refreshed)} active models")
             if job_id and not settings.dry_run:
                 registry.complete_job(
                     settings, job_id, status="skipped",
@@ -298,72 +311,44 @@ def main() -> int:
             f"(val pr_auc={best['metrics']['val']['pr_auc']:.3f}); "
             f"test metrics reported once, not used for selection")
 
-        # ---- purged walk-forward CV for the selected algorithm -----------
-        # One split is one lucky number; folds give a mean +/- std. Folds are
-        # cut from train+val only so the test split stays a one-shot read.
-        wf_summary: dict = {"folds": 0}
-        try:
-            cv_df = df[masks["train"] | masks["val"]]
-            folds = walk_forward_windows(
-                list(cv_df[features.DATE_COL].unique()),
-                n_folds=4, purge_days=settings.purge_days, embargo_days=settings.embargo_days)
-            fold_metrics = []
-            for i, (tr_m, va_m) in enumerate(fold_masks(cv_df, folds), start=1):
-                tr_part, va_part = cv_df[tr_m], cv_df[va_m]
-                if len(tr_part) < 50 or len(va_part) < 10:
-                    continue
-                ytr = tr_part[features.TARGET].to_numpy()
-                yva = va_part[features.TARGET].to_numpy()
-                if len(np.unique(ytr)) < 2 or len(np.unique(yva)) < 2:
-                    continue
-                est = dict(candidate_estimators())[best["name"]]
-                fold_pipe = Pipeline([("pre", build_preprocessor()), ("model", est)])
-                fold_pipe.fit(tr_part[cols], ytr)
-                p = fold_pipe.predict_proba(va_part[cols])[:, 1]
-                fold_metrics.append(evaluate(
-                    yva, p, va_part[features.DATE_COL].to_numpy(),
-                    va_part["outcome_10_session"].to_numpy(), va_part["max_drawdown_pct"].to_numpy(),
-                    tie_break=(va_part["ticker"].astype(str).to_numpy()
-                               if "ticker" in va_part.columns else None)))
-            if fold_metrics:
-                wf_summary = summarize(fold_metrics, keys=("pr_auc", "roc_auc", "precision_at_3", "ev_per_trade"))
-                log(f"[train] walk-forward ({wf_summary['folds']} folds): "
-                    f"pr_auc={wf_summary['pr_auc_mean']:.3f}+/-{wf_summary['pr_auc_std']:.3f} "
-                    f"ev/trade={wf_summary.get('ev_per_trade_mean', float('nan')):.2f}%")
-            else:
-                log("[train] walk-forward skipped: not enough usable folds")
-        except Exception as exc:  # pragma: no cover - never block a run on CV
-            log(f"[train] walk-forward failed (non-fatal): {type(exc).__name__}: {exc}")
-            wf_summary = {"folds": 0, "error": f"{type(exc).__name__}: {exc}"}
-
-        # ---- isotonic calibration, fit on the DEDICATED CALIBRATION slice -
-        # Never the selection-validation fold (that fold chose the model) and
-        # never the test fold. If the slice is too small we stay uncalibrated.
-        calibrator = ProbabilityCalibrator()
-        if len(parts["calib"]):
-            cal_raw = best["pipeline"].predict_proba(parts["calib"][cols])[:, 1]
-            calibrator.fit(cal_raw, y["calib"])
-        if calibrator.is_fitted:
-            cal_test = calibrator.transform(best["pipeline"].predict_proba(parts["test"][cols])[:, 1])
-            best["metrics"]["test_calibrated"] = evaluate(
-                y["test"], cal_test, groups["test"], rets["test"], dds["test"], tie_break=ties["test"])
-            log(f"[train] calibrated on {calibrator.fitted_on} dedicated calibration rows: "
-                f"ECE {best['metrics']['test']['calibration_error']:.3f} -> "
-                f"{best['metrics']['test_calibrated']['calibration_error']:.3f}, "
-                f"Brier {best['metrics']['test']['brier']:.3f} -> "
-                f"{best['metrics']['test_calibrated']['brier']:.3f}")
-        else:
-            log("[train] calibration skipped: dedicated calibration slice too small or "
-                "single-class — reporting uncalibrated probabilities (selection fold is NOT reused)")
-        best["metrics"]["walk_forward"] = wf_summary
-        best["metrics"]["data_integrity"] = dup_report
-        # Universe membership is current-day, not point-in-time: delisted and
-        # removed names are absent. Every historical evaluation carries this.
-        best["metrics"]["survivorship_bias_warning"] = True
+        # Every algorithm receives the same walk-forward folds and dedicated
+        # calibration slice. No test data is used to select or calibrate a model.
+        cv_df = df[masks["train"] | masks["val"]]
+        folds = walk_forward_windows(list(cv_df[features.DATE_COL].unique()),
+            n_folds=4, purge_days=settings.purge_days, embargo_days=settings.embargo_days)
+        calibrators = {}
+        from .readiness import foundation_readiness
         for r in results:
-            r["metrics"]["data_snapshot"] = snapshot.to_dict()
-            r["metrics"].setdefault("data_integrity", dup_report)
-            r["metrics"].setdefault("survivorship_bias_warning", True)
+            fold_metrics = []
+            try:
+                for tr_m, va_m in fold_masks(cv_df, folds):
+                    tr_part, va_part = cv_df[tr_m], cv_df[va_m]
+                    if len(tr_part) < 50 or len(va_part) < 10 or tr_part[features.TARGET].nunique() < 2:
+                        continue
+                    fold_pipe = Pipeline([("pre", build_preprocessor()),
+                        ("model", dict(candidate_estimators())[r["name"]])])
+                    fold_pipe.fit(tr_part[cols], tr_part[features.TARGET].to_numpy())
+                    p = fold_pipe.predict_proba(va_part[cols])[:,1]
+                    fold_metrics.append(evaluate(va_part[features.TARGET].to_numpy(), p,
+                        va_part[features.DATE_COL].to_numpy(), va_part["outcome_10_session"].to_numpy(),
+                        va_part["max_drawdown_pct"].to_numpy(), tie_break=va_part["ticker"].astype(str).to_numpy()))
+            except Exception as exc:
+                log(f"[train] walk-forward incomplete for {r['name']}: {type(exc).__name__}")
+            wf = summarize(fold_metrics, keys=("pr_auc","roc_auc","precision_at_3","ev_per_trade"))
+            cal = ProbabilityCalibrator()
+            if len(parts["calib"]):
+                cal.fit(r["pipeline"].predict_proba(parts["calib"][cols])[:,1], y["calib"])
+            if cal.is_fitted:
+                test_p = cal.transform(r["pipeline"].predict_proba(parts["test"][cols])[:,1])
+                r["metrics"]["test_calibrated"] = evaluate(y["test"], test_p, groups["test"], rets["test"], dds["test"], tie_break=ties["test"])
+            calibrators[r["name"]] = cal
+            r["metrics"].update({"walk_forward": wf, "data_integrity": dup_report,
+                "data_snapshot": snapshot.to_dict(), "survivorship_bias_warning": True,
+                "calibration": {"fitted": cal.is_fitted, "rows": cal.fitted_on, "fit_on": "dedicated_calibration_slice"},
+                "evaluation_windows": {key: [str(d) for d in value] for key,value in windows.items()}})
+            r["metrics"]["foundation_readiness"] = foundation_readiness(r["metrics"], baselines)
+            log(f"[train] {r['name']}: folds={wf['folds']} calibrated={cal.is_fitted} foundation={r['metrics']['foundation_readiness']}")
+        calibrator = calibrators[best["name"]]
 
 
         registered = []
@@ -389,7 +374,7 @@ def main() -> int:
                     "categorical": {"impute": "constant:unknown", "encode": "onehot(min_frequency=10)", "columns": features.CATEGORICAL_FEATURES},
                     "fit_on": "train_split_only",
                 },
-                "artifact": encode_artifact(r["pipeline"]),
+                "artifact": {**encode_artifact(r["pipeline"]), "calibration": encode_calibrator(calibrators[r["name"]])},
                 "metrics": r["metrics"],
                 "data_snapshot": snapshot.to_dict(),
                 "baseline_comparison": baselines,
@@ -407,6 +392,7 @@ def main() -> int:
                 "pipeline": r["pipeline"],
                 "version": payload["version"],
                 "payload": payload,
+                "calibrator": calibrators[r["name"]],
             })
 
         registered_for_shadow = registry.register_models_isolated(settings, pending_registrations, log)

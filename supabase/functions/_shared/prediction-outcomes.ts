@@ -53,6 +53,10 @@ export function computeHorizonOutcome(input: {
   }
 
   const targetDate = input.predictionDate.slice(0, 10);
+  // Never substitute the first available recent price for a missing old entry.
+  if (toUtcDateString(input.timestamps[0]) > targetDate) {
+    return { matured: false, sessionsElapsed: 0, reason: "missing_entry_history" };
+  }
   let entryIdx = -1;
   for (let i = 0; i < n; i++) {
     const ts = input.timestamps[i];
@@ -86,7 +90,7 @@ export function computeHorizonOutcome(input: {
 
   let maxHigh = entryPrice;
   let minLow = entryPrice;
-  for (let i = entryIdx; i <= exitIdx; i++) {
+  for (let i = entryIdx + 1; i <= exitIdx; i++) {
     const h = input.highs[i];
     const l = input.lows[i];
     if (h !== undefined && Number.isFinite(h) && h > maxHigh) maxHigh = h;

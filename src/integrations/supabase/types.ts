@@ -1893,6 +1893,31 @@ export type Database = {
         }
         Relationships: []
       }
+      start_today_deliveries: {
+        Row: {
+          accepted_at: string | null
+          delivery_date: string
+          edition: string
+          payload: NonNullable<Json>
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          accepted_at?: string | null
+          delivery_date: string
+          edition: string
+          payload: NonNullable<Json>
+          user_id: string
+        }
+        Update: {
+          accepted_at?: string | null
+          delivery_date?: string
+          edition?: string
+          payload?: NonNullable<Json>
+          user_id?: string
+        }
+        Relationships: []
+      }
       stock_provider_cache: {
         Row: {
           cache_type: string
@@ -2307,6 +2332,7 @@ export type Database = {
           analyst_sell_count: number | null
           analyst_signal: string | null
           api_latency_ms: Json | null
+          archive_reason: string | null
           best_window: string | null
           catalyst_summary: string | null
           checked_at: string
@@ -2320,6 +2346,7 @@ export type Database = {
           current_price: number | null
           data_quality_flags: string[] | null
           dataset_version: string
+          deleted_at: string | null
           distance_from_support_pct: number | null
           distance_to_resistance_pct: number | null
           entry_date: string | null
@@ -2427,6 +2454,7 @@ export type Database = {
           analyst_sell_count?: number | null
           analyst_signal?: string | null
           api_latency_ms?: Json | null
+          archive_reason?: string | null
           best_window?: string | null
           catalyst_summary?: string | null
           checked_at?: string
@@ -2440,6 +2468,7 @@ export type Database = {
           current_price?: number | null
           data_quality_flags?: string[] | null
           dataset_version?: string
+          deleted_at?: string | null
           distance_from_support_pct?: number | null
           distance_to_resistance_pct?: number | null
           entry_date?: string | null
@@ -2546,6 +2575,7 @@ export type Database = {
           analyst_sell_count?: number | null
           analyst_signal?: string | null
           api_latency_ms?: Json | null
+          archive_reason?: string | null
           best_window?: string | null
           catalyst_summary?: string | null
           checked_at?: string
@@ -2559,6 +2589,7 @@ export type Database = {
           current_price?: number | null
           data_quality_flags?: string[] | null
           dataset_version?: string
+          deleted_at?: string | null
           distance_from_support_pct?: number | null
           distance_to_resistance_pct?: number | null
           entry_date?: string | null
@@ -2791,6 +2822,46 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      swing_verified_outcome_backfill: {
+        Row: {
+          decision_date: string
+          entry_price: number
+          example_id: string
+          exit_price: number
+          label: string
+          max_drawdown_pct: number
+          max_gain_pct: number
+          outcomes: NonNullable<Json>
+          return_pct: number
+          ticker: string
+        }
+        ComputedFields: never
+        Insert: {
+          decision_date: string
+          entry_price: number
+          example_id: string
+          exit_price: number
+          label: string
+          max_drawdown_pct: number
+          max_gain_pct: number
+          outcomes: NonNullable<Json>
+          return_pct: number
+          ticker: string
+        }
+        Update: {
+          decision_date?: string
+          entry_price?: number
+          example_id?: string
+          exit_price?: number
+          label?: string
+          max_drawdown_pct?: number
+          max_gain_pct?: number
+          outcomes?: NonNullable<Json>
+          return_pct?: number
+          ticker?: string
+        }
+        Relationships: []
       }
       trained_models: {
         Row: {

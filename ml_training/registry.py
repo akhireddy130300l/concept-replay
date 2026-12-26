@@ -128,8 +128,9 @@ def log_shadow_predictions_for_models(
         name = entry["name"]
         try:
             raw = entry["pipeline"].predict_proba(sdf[cols])[:, 1]
-            use_calibrator = name == best_name and calibrator is not None and calibrator.is_fitted
-            proba = calibrator.transform(raw) if use_calibrator else raw
+            model_calibrator = entry.get("calibrator", calibrator if name == best_name else None)
+            use_calibrator = model_calibrator is not None and model_calibrator.is_fitted
+            proba = model_calibrator.transform(raw) if use_calibrator else raw
             preds = [{
                 "ticker": row.ticker,
                 "prediction_date": str(row.decision_date),
@@ -154,4 +155,36 @@ def log_shadow_predictions_for_models(
         except Exception as exc:
             log_fn(f"[train] shadow predictions failed for {name} (isolated): {exc}")
             results.append({"algorithm": name, "ok": False, "error": str(exc)})
+    return results
+
+
+def refresh_active_predictions(settings: Settings, shadow_df: Any, prepare_frame_fn: Any, log_fn: Any) -> list[dict]:
+    """Inference still runs when incremental training is skipped; no model is refit."""
+    import base64
+    import gzip
+    import io
+    import joblib
+    if shadow_df.empty:
+        return []
+    models = _post(settings, "active_models", {"dataset_version":settings.dataset_version,
+        "label_horizon":settings.label_horizon}).get("models", [])
+    results = []
+    for model in models:
+        try:
+            artifact = _post(settings,"model_artifact",{"model_version_id":model["id"]}).get("artifact") or {}
+            if artifact.get("format") != "joblib+gzip+base64" or not artifact.get("stored"):
+                raise ValueError("trusted model artifact unavailable")
+            # Only service-owned registry artifacts; never accept caller-supplied pickles.
+            pipe = joblib.load(io.BytesIO(gzip.decompress(base64.b64decode(artifact["sklearn_pickle_b64"]))))
+            cal = None
+            calibration = artifact.get("calibration") or {}
+            if calibration.get("fitted"):
+                cal = joblib.load(io.BytesIO(gzip.decompress(base64.b64decode(calibration["sklearn_pickle_b64"]))))
+            entry = {"name":model["algorithm"],"pipeline":pipe,"calibrator":cal,
+                "model_version_id":model["id"],"version":model["version"]}
+            results.extend(log_shadow_predictions_for_models(settings,[entry],shadow_df,model["feature_order"],
+                "",None,prepare_frame_fn,log_fn))
+        except Exception as exc:
+            log_fn(f"[train] prediction refresh failed for {model['algorithm']}: {type(exc).__name__}")
+            results.append({"algorithm":model["algorithm"],"ok":False})
     return results

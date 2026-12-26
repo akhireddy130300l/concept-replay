@@ -102,4 +102,4 @@ def test_fetch_pages_paginates_past_1000_row_cap(monkeypatch):
     settings = Settings(functions_url="https://example.test/functions/v1", ml_training_key="k")
     rows = data._fetch_pages(settings, {"only_matured": "true"})
     assert len(rows) == 2500
-    assert calls == [(0, 1000), (1000, 1000), (2000, 1000)]
+    assert calls == [(0, 1000), (1000, 1000), (2000, 1000), (2500, 1000)]
