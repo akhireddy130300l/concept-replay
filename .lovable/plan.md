@@ -6,7 +6,7 @@ Record external predictions before entry, grade ten-session outcomes, and compar
 
 External training/simulations are user-reported complete; obtain manifests and results before assessing readiness. Never import historical forecasts.
 
-No implementation yet. Delivery choice: an unattended external runner automates daily predictions, paper simulation, and forward testing together. Full build instructions will follow; this plan does not authorize implementation.
+No implementation yet. Delivery choice: an unattended external runner automates daily predictions, paper simulation, and forward testing together. Build instructions follow later; implementation is not authorized.
 
 ## Architecture review and required isolation
 
@@ -60,7 +60,7 @@ Zero-volume bars, gaps, identity questions, or terminal events remain unavailabl
 
 Grade after the actual tenth held session closes with valid evidence. Separate pending, late, missing entry, interior gap, unresolved exit, and scored. Store gross fraction returns, cost-adjusted results, entry/exit evidence, scoring time, and method version. Forecast grading is independent of account affordability.
 
-Use bounded idempotent workers, locks, pagination, and checkpoints. Add one daily orchestration schedule after regular close and bounded retries only while work is outstanding, accommodating early closes/data finalization. No intraday polling or changes to existing schedules. The external runner commits signals after completed-session data is available; next-open fills are recorded later from actual opening evidence, never guessed at submission. Daily orchestration reconciles fills, marks portfolios, grades matured predictions, then accepts the next batch. Each phase checkpoints independently; failures cannot silently skip or duplicate trades. Missed entry windows expire rather than execute retroactively. Surface stale data, failed runs, and blocked simulations, with bounded retries and alerts. Runner hosting, secrets, dependencies, artifact checksums, schedule/timezone handling, and recovery instructions belong in the later build instructions; no assumption of free or guaranteed runner availability.
+Use bounded idempotent workers, locks, pagination, and checkpoints. Add one daily orchestration schedule after regular close and bounded retries only while work is outstanding, accommodating early closes/data finalization. No intraday polling or changes to existing schedules. The external runner commits signals after completed-session data is available; next-open fills are recorded later from actual opening evidence, never guessed at submission. Daily orchestration reconciles fills, marks portfolios, grades matured predictions, then accepts the next batch. Each phase checkpoints independently; failures cannot silently skip or duplicate trades. Missed entry windows expire rather than execute retroactively. Surface stale data, failed runs, and blocked simulations, with bounded retries and alerts. Later instructions cover runner hosting, secrets, checksums, scheduling, and recovery; availability and cost require confirmation.
 
 ### 4. ARM-funded simulation and fair benchmarks
 
