@@ -411,7 +411,13 @@ function mapError(raw: string, status: number | null): string {
     return "Sign in or verify access to generate the latest stock insight.";
   }
   if (status === 429 || s.includes("rate limit") || s.includes("too many")) {
-    return "Too many stock insight requests. Please wait and try again.";
+    return "The news provider is temporarily at its request limit. Please try again later.";
+  }
+  if (status === 404) {
+    return "No current listed stock was found for this ticker. Check the symbol and try another stock.";
+  }
+  if (status === 503) {
+    return "Stock news services are temporarily unavailable. Please try again later.";
   }
   if (status === 400 || s.includes("invalid ticker")) {
     return "Invalid ticker symbol.";

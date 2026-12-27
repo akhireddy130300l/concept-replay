@@ -46,3 +46,7 @@
 
 - [ ] Two legacy learning-audio warnings remain until previously issued seven-day storage links expire; revoking them immediately would require a separately approved storage change. New email links recheck entitlement at playback.
 - [ ] Real inbox delivery and physical audio playback remain unverified; require an actual recipient check. Older unsigned quiz links are intentionally disabled; use new reminder emails.
+
+## Stock research search repair
+- [x] Reproduce the P search failure; recover Gemini provider errors with clearly labelled Finnhub facts or previously saved insights, preserve account protection, deploy, and verify P/AAPL plus phone layout as a temporary test user
+- [ ] Full Gemini stock-news synthesis waits on provider quota availability; fallback facts and source links are available without pretending to be an AI recommendation

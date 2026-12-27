@@ -3,12 +3,9 @@
 // Cached 30 minutes per ticker. Verified enabled accounts can view or generate. Refresh has a 10-minute cooldown per ticker.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { z } from "npm:zod@4";
+import { marketFallback } from "./fallback.ts";
 
 const GEMINI_MODEL = "gemini-2.5-flash";
 const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
@@ -95,12 +92,13 @@ async function handle(req: Request): Promise<Response> {
     .select("enabled").eq("user_id", auth.user.id).maybeSingle();
   if (accessError || !access?.enabled) return jsonResponse({ error: "Stock research access is not enabled." }, 403);
 
-  const body = (await req.json().catch(() => null)) as { ticker?: string; refresh?: boolean } | null;
-  const rawTicker = String(body?.ticker || "").toUpperCase().trim();
-  if (!TICKER_RE.test(rawTicker)) {
+  const body = z.object({ ticker: z.string().trim().toUpperCase().regex(TICKER_RE), refresh: z.boolean().optional() })
+    .safeParse(await req.json().catch(() => null));
+  if (!body.success) {
     return jsonResponse({ error: "Invalid ticker symbol." }, 400);
   }
-  const refresh = body?.refresh === true;
+  const rawTicker = body.data.ticker;
+  const refresh = body.data.refresh === true;
 
   const { data: cached } = await admin
     .from("stock_ticker_insight_cache")
@@ -147,41 +145,42 @@ async function handle(req: Request): Promise<Response> {
   }
 
   const p = (async (): Promise<Response> => {
-    const res = await fetch(`${GEMINI_URL}?key=${encodeURIComponent(GEMINI_API_KEY)}`, {
+    const unavailable = async (status: number, category: string): Promise<Response> => {
+      console.log(JSON.stringify({ phase: "stock_insight", ticker: rawTicker, failure_category: category, http_status: status }));
+      if (cached) return jsonResponse({ insight: cached.payload, grounded: cached.grounded, cached: true,
+        generated_at: cached.generated_at, notice: "Fresh AI news analysis is unavailable. Showing the previously saved insight; check its generation date." });
+      const marketKey = Deno.env.get("FINNHUB_API_KEY");
+      if (marketKey) {
+        try {
+          const insight = await marketFallback(rawTicker, marketKey);
+          return jsonResponse({ insight, grounded: true, cached: false,
+            notice: "Gemini could not complete the news analysis. Showing Finnhub company data and source links instead; this is not a full AI research report." });
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : "market_unavailable";
+          console.log(JSON.stringify({ phase: "stock_insight", ticker: rawTicker, failure_category: reason }));
+          if (reason === "ticker_not_found") return jsonResponse({ error: "No current listed stock was found for this ticker. Check the symbol and try another stock." }, 404);
+        }
+      }
+      return jsonResponse({ error: "Stock news services are temporarily unavailable. Your search was not blocked for too many requests.", code: "research_provider_unavailable" }, 503);
+    };
+    const res = await fetch(GEMINI_URL, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY },
+      signal: AbortSignal.timeout(25000),
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: buildPrompt(rawTicker) }] }],
         tools: [{ google_search: {} }],
-        generationConfig: { temperature: 0.4 },
+        generationConfig: { temperature: 0.4, maxOutputTokens: 4096, thinkingConfig: { thinkingBudget: 0 } },
       }),
-    });
+    }).catch(() => null);
+
+    if (!res) return unavailable(504, "gemini_timeout_or_network");
 
     if (res.status === 429) {
-      // Fall back to stale cache if we have it.
-      if (cached) {
-        return jsonResponse({
-          insight: cached.payload,
-          grounded: cached.grounded,
-          cached: true,
-          generated_at: cached.generated_at,
-          notice: "Recently refreshed. Showing the latest cached insight.",
-        });
-      }
-      return jsonResponse({ error: "Rate limit reached. Please try again in a moment." }, 429);
+      return unavailable(429, "gemini_provider_quota");
     }
     if (!res.ok) {
-      console.log(JSON.stringify({ phase: "stock_insight", ticker: rawTicker, failure_category: "gemini_http", http_status: res.status }));
-      if (cached) {
-        return jsonResponse({
-          insight: cached.payload,
-          grounded: cached.grounded,
-          cached: true,
-          generated_at: cached.generated_at,
-          notice: "Latest refresh failed. Showing the previously cached insight.",
-        });
-      }
-      return jsonResponse({ error: "Latest stock insight could not be generated right now. Please try again later." }, 502);
+      return unavailable(res.status, "gemini_http");
     }
 
     const json: any = await res.json().catch(() => null);
@@ -207,7 +206,7 @@ async function handle(req: Request): Promise<Response> {
           notice: "Latest refresh failed. Showing the previously cached insight.",
         });
       }
-      return jsonResponse({ error: "Latest stock insight could not be generated right now. Please try again later." }, 502);
+      return unavailable(502, "gemini_empty");
     }
 
     let insight: any;
@@ -222,7 +221,7 @@ async function handle(req: Request): Promise<Response> {
           notice: "Latest refresh failed. Showing the previously cached insight.",
         });
       }
-      return jsonResponse({ error: "Latest stock insight could not be generated right now. Please try again later." }, 502);
+      return unavailable(502, "gemini_invalid_json");
     }
 
     if (grounded && Array.isArray(groundingMeta.groundingChunks)) {
@@ -272,6 +271,7 @@ async function handle(req: Request): Promise<Response> {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
   try {
     return await handle(req);
   } catch (e) {
