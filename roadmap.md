@@ -70,3 +70,9 @@
 - [x] Verify reduced inspection archive against original member hashes; support original 52 MB private upload with 64 MB cap; generated 52 MiB TUS upload passed
 
 - [ ] Verify original collection candidate/instrument rules, SIP/corporate-action data, and independent feature parity with real data — waits for original archive/data access and first private workflow dry run
+
+## Bucks pre-activation audit fixes
+- [x] Correct settlement/reinvestment and buy-and-hold SPY; five funded cycles conserve cash with fees and meaningful reinvestment
+- [x] Install 7,359 original candidates including NA, isolate invalid symbols and enforce independent inference/data coverage
+- [x] Bound missing-outcome reconciliation, preserve classifications and persist private automation failures
+- [x] Deploy and verify scoped authentication; 201 app/database tests, 12 Python tests, 9 API checks and 3 browser checks passed; actual estimator pipeline used synthetic data, not live SIP

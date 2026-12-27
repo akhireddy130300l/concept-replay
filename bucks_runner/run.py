@@ -19,12 +19,12 @@ def call(name,body):
     return r.json()
 def candidates(archive):
     local=Path('bucks_runner/candidates.csv')
-    if local.exists():frame=pd.read_csv(local)
+    if local.exists():frame=pd.read_csv(local,keep_default_na=False)
     else:
         with zipfile.ZipFile(archive) as z:
             members=[n for n in z.namelist() if Path(n).name in ('assets.csv','coverage.csv')]
             if not members:raise ValueError('Provide original candidate list as private bucks_runner/candidates.csv; never silently use only surviving training tickers')
-            with z.open(sorted(members)[0]) as f:frame=pd.read_csv(f)
+            with z.open(sorted(members)[0]) as f:frame=pd.read_csv(f,keep_default_na=False)
     col='symbol' if 'symbol' in frame else 'ticker'
     if col not in frame:raise ValueError('candidate file requires symbol or ticker')
     import re
@@ -59,9 +59,8 @@ def main():
         if len(symbols)<500:raise ValueError('Candidate universe too small; reconcile the original collection list')
         month_end=pd.Timestamp(session).replace(day=1)-pd.Timedelta(days=1);month_session=cal.date_to_session(month_end,direction='previous')
         start=cal.session_offset(month_session,-125).date().isoformat();end=(session+pd.Timedelta(days=1)).date().isoformat()
-        state=config.get('state') or {};past=[l['entry'] for a in state.get('accounts',[]) for l in a.get('lots',[]) if not l.get('legacy')]
-        if config.get('pending_start'):past.append(config['pending_start'])
-        if past:start=min(start,min(past))
+        evidence_start=cal.session_offset(session,-40).date().isoformat()
+        state=config.get('state') or {}
         market=Market();raw=market.bars(sorted(set(symbols)|{'ARM','SPY'}),start,end,'raw');adj=market.bars(sorted(set(symbols)|{'ARM','SPY'}),start,end,'all')
         sessions=cal.sessions_in_range(start,day).tz_localize(None) if cal.sessions_in_range(start,day).tz is not None else cal.sessions_in_range(start,day)
         universe=select_universe(raw,month_session.date().isoformat(),sessions)
@@ -94,28 +93,62 @@ def main():
                 v=None if t in failed or output[m] is None else float(output[m][lookup[t]])
                 row={'ticker':t,'output_type':'expected_net_fraction' if m=='Ridge' else 'probability_net_positive','value':v}
                 if v is None:row['failure']=failed.get(t,'model inference unavailable')
+                if v is not None and not np.isfinite(v):row.update(value=None,failure='non-finite inference')
                 rows[m].append(row)
+        # Include actions for exited/matured tickers outside this month's universe.
+        recent_tickers={w['ticker'] for w in config.get('recent_work',[])}
+        missing=recent_tickers-set(raw)
+        if missing:
+            raw.update(market.bars(sorted(missing),start,end,'raw'));adj.update(market.bars(sorted(missing),start,end,'all'))
         # After verification, explicitly mark setup before the owner enables the workflow.
         call('bucks-control',{'action':'verify','sha256':CONTRACT['archive_sha256'],'members':CONTRACT['members'],'feature_digest':digest(FEATURES),'provider':'alpaca_sip','parity_verified':True})
-        action_map=normalize_actions(market.actions(sorted(set(universe)|{'ARM','SPY'}|{l['ticker'] for a in state.get('accounts',[]) for l in a.get('lots',[])}),start,day))
+        action_map=normalize_actions(market.actions(sorted(set(universe)|recent_tickers|{'ARM','SPY'}|{l['ticker'] for a in state.get('accounts',[]) for l in a.get('lots',[])}),start,day))
         evidence=[];rid=digest({'session':day,'retrieved':datetime.now(timezone.utc).isoformat()})
         held={l['ticker'] for a in state.get('accounts',[]) for l in a.get('lots',[])}|{i['ticker'] for a in state.get('accounts',[]) for i in a.get('intents',[])}
         missing=held-set(raw)
         if missing:
             raw.update(market.bars(sorted(missing),start,end,'raw'));adj.update(market.bars(sorted(missing),start,end,'all'))
-        # Include earlier bars needed for open-to-session-10 grading in a single adjustment revision.
-        evidence_start=min(past) if past else cal.session_offset(session,-20).date().isoformat()
-        for t in sorted(set(universe)|held|{'ARM','SPY'}):
+        # Include current marks plus exact mature-outcome windows, not 41 days for every stock.
+        needed={t:{day} for t in set(universe)|held|{'ARM','SPY'}}
+        action_start=max(evidence_start,state.get('last_session') or day)
+        for t in held:
+            needed[t].update(d.date().isoformat() for d in cal.sessions_in_range(action_start,day))
+        for w in config.get('recent_work',[]):
+            if w['exit_session']<=day:
+                needed.setdefault(w['ticker'],set()).update(d.date().isoformat() for d in cal.sessions_in_range(w['entry_session'],w['exit_session']))
+        for t,dates in sorted(needed.items()):
             if t not in raw or t not in adj:continue
-            for d,p in raw[t].loc[evidence_start:day].iterrows():
-                if d not in adj[t].index:continue
-                sd=d.date().isoformat();evidence.append({'ticker':t,'session':sd,'open':float(p.open),'close':float(p.close),'adj_close':float(adj[t].loc[d,'close']),'volume':float(p.volume),'source':'alpaca_sip','retrieval_id':rid,'actions_complete':True,'actions':action_map.get((t,sd),[])})
-        body={'experiment_id':config['experiment_id'],'model_version':'all_models_v1:'+CONTRACT['archive_sha256'][:12],'batch_id':digest({'session':day,'features':features_by,'rows':rows}),'archive_sha256':CONTRACT['archive_sha256'],'signal_session':day,'availability_cutoff':datetime.now(timezone.utc).isoformat().replace('+00:00','Z'),'feature_digest':digest(features_by),'universe_digest':digest(universe),'expected_count':len(universe),'models':rows,'momentum':momentum,'evidence':evidence,'dry_run':args.dry_run}
+            for d,p in raw[t].iterrows():
+                sd=d.date().isoformat()
+                if sd not in dates or d not in adj[t].index:continue
+                evidence.append({'ticker':t,'session':sd,'open':float(p.open),'close':float(p.close),'adj_close':float(adj[t].loc[d,'close']),'volume':float(p.volume),'source':'alpaca_sip','retrieval_id':rid,'actions_complete':True,'actions':action_map.get((t,sd),[])})
+        # Reconcile old windows independently; never widen the full-universe request.
+        old=[];windows=sorted({(w['ticker'],w['entry_session'],w['exit_session']) for w in config.get('reconciliation_work',[]) if w['exit_session']<=day and w['entry_session']<evidence_start})
+        for t,lo,hi in windows:
+            stop=(pd.Timestamp(hi)+pd.Timedelta(days=1)).date().isoformat()
+            rr=market.bars([t],lo,stop,'raw');aa=market.bars([t],lo,stop,'all');acts=normalize_actions(market.actions([t],lo,hi))
+            if t not in rr or t not in aa:continue
+            for d,p in rr[t].iterrows():
+                if d not in aa[t].index:continue
+                sd=d.date().isoformat();old.append({'ticker':t,'session':sd,'open':float(p.open),'close':float(p.close),'adj_close':float(aa[t].loc[d,'close']),'volume':float(p.volume),'source':'alpaca_sip','retrieval_id':rid,'actions_complete':True,'actions':acts.get((t,sd),[])})
+        evidence=list({(b['ticker'],b['session']):b for b in evidence+old}.values())
+        if len(evidence)>25000:raise ValueError('Evidence exceeds bounded reconciliation limit')
+        body={'experiment_id' :config['experiment_id'],'model_version':'all_models_v1:'+CONTRACT['archive_sha256'][:12],'batch_id':digest({'session':day,'features':features_by,'rows':rows}),'archive_sha256':CONTRACT['archive_sha256'],'signal_session':day,'availability_cutoff':datetime.now(timezone.utc).isoformat().replace('+00:00','Z'),'feature_digest':digest(features_by),'universe_digest':digest(universe),'expected_count':len(universe),'feature_eligible':valid,'candidate_audit':{'attempted':len(set(symbols)|{'ARM','SPY'}),'raw_covered':len(set(raw)&(set(symbols)|{'ARM','SPY'})),'adjusted_covered':len(set(adj)&(set(symbols)|{'ARM','SPY'})),'rejected':market.rejected},'models':rows,'momentum':momentum,'evidence':evidence,'dry_run':args.dry_run}
         if not config.get('active') and not args.dry_run:raise ValueError('Setup verified; activate Bucks in the private app before scheduled simulation')
         # Same serialized payload on bounded network retries; never infer again mid-retry.
         for attempt in range(3):
             try:result=call('bucks-prediction-intake',body);break
             except requests.RequestException:
                 if attempt==2:raise
+        if args.dry_run and not result.get('verified'):raise ValueError('Dry-run coverage or deadline not met')
+        if not args.dry_run and not result.get('accepted'):raise ValueError('Forecast coverage/deadline failed; scheduled exits still reconciled')
         print(json.dumps({k:v for k,v in result.items() if k not in ('snapshot','issues')}))
-if __name__=='__main__':main()
+def entrypoint():
+    try:main()
+    except Exception as e:
+        # Do not leak signed archive URLs, credentials or arbitrary provider responses.
+        name=type(e).__name__
+        try:call('bucks-control',{'action':'report','phase':'daily_pipeline','message':'Runner failed: '+name+'. Inspect private workflow; no results fabricated.'})
+        except Exception:print('Durable report unavailable; private workflow remains failed.')
+        raise RuntimeError('Bucks daily pipeline failed ('+name+'); inspect private configuration and coverage.') from None
+if __name__=='__main__':entrypoint()

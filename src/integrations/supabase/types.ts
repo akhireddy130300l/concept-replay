@@ -756,6 +756,39 @@ export type Database = {
           },
         ]
       }
+      bucks_runner_reports: {
+        Row: {
+          created_at: string
+          experiment_id: string
+          id: string
+          report: NonNullable<Json>
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          experiment_id: string
+          id?: string
+          report: NonNullable<Json>
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          experiment_id?: string
+          id?: string
+          report?: NonNullable<Json>
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bucks_runner_reports_experiment_id_fkey"
+            columns: ["experiment_id"]
+            isOneToOne: false
+            referencedRelation: "bucks_experiments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cron_run_locks: {
         Row: {
           locked_until: string
@@ -3851,6 +3884,21 @@ export type Database = {
         }[]
       }
       bucks_pending_start: { Args: { p_experiment: string }; Returns: string }
+      bucks_reconciliation_work: {
+        Args: {
+          p_experiment: string
+          p_recent: boolean
+          p_session: string
+          p_start: string
+        }
+        Returns: {
+          attempt: number
+          entry_session: string
+          exit_session: string
+          id: string
+          ticker: string
+        }[]
+      }
       claim_automation_test: {
         Args: { _kind: string; _request_id: string; _user_id: string }
         Returns: boolean

@@ -1,0 +1,10 @@
+import {it,expect} from 'vitest';
+import {coverageChecks} from '../../../supabase/functions/_shared/bucks/coverage';
+import {MODELS,type Bar} from '../../../supabase/functions/_shared/bucks/engine';
+const symbols=Array.from({length:500},(_,i)=>'T'+i);
+const rows=(success=500)=>Object.fromEntries(MODELS.map(m=>[m,symbols.map((ticker,i)=>({ticker,output_type:'probability_net_positive',value:i<success?.6:null,...(i>=success?{failure:'inference failed'}:{})}))]));
+const bars=symbols.map(ticker=>({ticker,session:'2026-12-28',open:100,close:100,adj_close:100,volume:1,source:'alpaca_sip',retrieval_id:'a'.repeat(64),actions_complete:true,actions:[]} as Bar));
+it('a single successful prediction never qualifies all eleven strategies',()=>{expect(coverageChecks(symbols,symbols,rows(1),bars,'2026-12-28').verified).toBe(false);});
+it('requires 95% successful inference independently for each strategy',()=>{const models=rows(475);expect(coverageChecks(symbols,symbols,models,bars,'2026-12-28').verified).toBe(true);models.Ridge[474]={...models.Ridge[474],value:null,failure:'failed'};expect(coverageChecks(symbols,symbols,models,bars,'2026-12-28').verified).toBe(false);});
+it('checks market and feature coverage separately from inference',()=>{expect(coverageChecks(symbols,symbols,rows(),bars.slice(0,474),'2026-12-28').verified).toBe(false);expect(coverageChecks(symbols,symbols.slice(0,399),rows(),bars,'2026-12-28').verified).toBe(false);expect(coverageChecks(symbols.slice(0,1),symbols.slice(0,1),rows(),bars,'2026-12-28').verified).toBe(false);});
+it('classifies missing entries and unresolved exits explicitly',async()=>{const {grade}=await import('../../../supabase/functions/_shared/bucks/engine');expect(grade(undefined,bars[0],[],[]).status).toBe('missing_entry');expect(grade(bars[0],undefined,[],[]).status).toBe('unresolved_exit');});

@@ -32,3 +32,36 @@ describe('Bucks session/target contract',()=>{
 describe('research evidence gates',()=>{it('retains 0.55 classifier AUC requirement and leaves independent checks pending',()=>{const c=researchChecks('Logistic',{auc:.54,matured_dates:70,matured:600,forecasts:600,on_time_outputs:600,brier:.2,ece:.03});expect(c.find(x=>x.name==='Classifier AUC ≥ 0.55')?.status).toBe('Not met');expect(c.find(x=>x.name==='Independent identity/universe review')?.status).toBe('Pending');});it('does not treat Ridge ranking AUC as classifier readiness',()=>{expect(researchChecks('Ridge',{auc:.6}).some(x=>x.name.includes('Classifier AUC'))).toBe(false);});});
 
 describe('time-block uncertainty',()=>{it('does not invent confidence bounds from short forward history',()=>{expect(blockInterval([.01,.02]).status).toBe('Pending');});it('preserves constant paired excess returns in block confidence bounds',()=>{const r=blockInterval(Array(70).fill(.02));expect(r.status).toBe('Measured');expect(r.lower).toBeCloseTo(.02);expect(r.upper).toBeCloseTo(.02);});});
+
+describe('funded reinvestment regression',()=>{
+ it('reinvests meaningful capital through five full cycles; settles fees, preserves cash, never duplicates',()=>{
+  let result=start(),session='2026-12-28',cycles=0;const tickers=['AAA','BBB','CCC'];
+  const forecasts=Object.fromEntries(MODELS.map(m=>[m,tickers.map(ticker=>({ticker,value:m==='Ridge'?.1:.6,output_type:m==='Ridge'?'expected_net_fraction':'probability_net_positive'}))]));
+  let spent=0n,sold=0n,fees=0n;
+  for(let n=0;n<80&&cycles<5;n++){
+   session=nextSession(session);result=simulate(result.state,session,[market(session),market(session,'SPY',100),...tickers.map(t=>market(session,t,100))],forecasts,true);
+   const a=result.state.accounts[0],events=result.ledger.filter(x=>x.account===a.id);
+   for(const e of events){if(e.type==='buy'){expect(Number(e.gross)).toBeGreaterThan(5);expect(Number(e.shares)).toBeGreaterThan(0);spent+=q(e.gross)+q(e.fee);fees+=q(e.fee);}if(e.type==='sell'){sold+=q(e.gross)-q(e.fee);fees+=q(e.fee);expect(e.available).toBe(nextSession(session));}}
+   if(events.some(e=>e.type==='buy')){cycles++;expect(events.filter(e=>e.type==='buy')).toHaveLength(3);expect(Number(a.cash)).toBeLessThan(1e-8);}
+   if(a.pending.length)expect(a.intents.filter(i=>i.type==='buy')).toHaveLength(0);
+   expect(new Set(a.lots.map(l=>l.ticker)).size).toBe(a.lots.length);expect(q(a.cash)).toBeGreaterThanOrEqual(0n);
+   expect(q(a.cash)+a.pending.reduce((s,p)=>s+q(p.amount),0n)).toBe(sold-spent);
+   expect(q(a.fees)).toBe(fees);
+  }
+  expect(cycles).toBe(5);
+ });
+ it('does not spend residual dust while previous proceeds settle',()=>{
+  const s=start().state,a=s.accounts[0];a.lots=[];a.intents=[];a.cash='0.0000000001';a.pending=[{amount:'30',available:'2026-12-30'}];
+  const r=simulate(s,'2026-12-29',[market('2026-12-29')],signals(),true);expect(r.state.accounts[0].intents).toHaveLength(0);
+  const funded=simulate(r.state,'2026-12-30',[market('2026-12-30')],signals(),true);expect(Number(funded.state.accounts[0].intents[0].budget)).toBeCloseTo(30);
+ });
+ it('skips duplicate intents and zero/dust-sized lots',()=>{
+  const s=start().state,a=s.accounts[0];a.lots=[];a.cash='10';a.intents=[{type:'buy',session:'2026-12-29',ticker:'AAA',budget:'5'},{type:'buy',session:'2026-12-29',ticker:'AAA',budget:'5'},{type:'buy',session:'2026-12-29',ticker:'BBB',budget:'0.000001'}];
+  const r=simulate(s,'2026-12-29',[market('2026-12-29'),market('2026-12-29','AAA'),market('2026-12-29','BBB')],signals(),true);expect(r.state.accounts[0].lots).toHaveLength(1);expect(r.ledger.filter(e=>e.account===a.id&&e.type==='buy')).toHaveLength(1);
+ });
+ it('buys SPY once and holds beyond ten sessions with splits and dividends',()=>{
+  let r=start(),session='2026-12-28';const ledger:any[]=[];
+  for(let n=0;n<35;n++){session=nextSession(session);const spy=market(session,'SPY',n>=10?50:100);if(n===10)spy.actions=[{id:'spy-split',type:'split',factor:2}];if(n===12)spy.actions=[{id:'spy-div',type:'dividend',amount:1,pay_date:session}];r=simulate(r.state,session,[market(session),spy,market(session,'AAPL')],signals(),true);ledger.push(...r.ledger);}
+  const a=r.state.accounts.find(a=>a.model==='SPY')!;const trades=ledger.filter(e=>e.account===a.id);expect(trades.filter(e=>e.type==='buy')).toHaveLength(1);expect(trades.filter(e=>e.type==='sell')).toHaveLength(1);expect(a.lots[0].exit).toBeNull();expect(trades.filter(e=>e.type==='dividend')).toHaveLength(1);expect(Number(a.cash)).toBeGreaterThan(1);expect(Number(a.equity)).toBeCloseTo(Number(a.initial)-Number(a.fees)+Number(a.cash),7);
+ });
+});

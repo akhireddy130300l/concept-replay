@@ -1,9 +1,10 @@
-import os,time,hashlib,json
+import os,time,hashlib,json,re
 import pandas as pd
 import requests
 class Market:
     BASE='https://data.alpaca.markets'
     def __init__(self):
+        self.rejected={}
         self.headers={'APCA-API-KEY-ID':os.environ['ALPACA_DATA_KEY'],'APCA-API-SECRET-KEY':os.environ['ALPACA_DATA_SECRET']}
     def get(self,path,params):
         for attempt in range(3):
@@ -12,16 +13,32 @@ class Market:
             if r.status_code in (401,403):raise RuntimeError('SIP data access unavailable; no provider downgrade')
             r.raise_for_status();return r.json()
         raise RuntimeError('market request failed')
+    def isolated(self,path,symbols,params):
+        """Bisect ONLY explicit invalid-symbol responses, never generic HTTP failures."""
+        try:
+            query=dict(params,symbols=','.join(symbols));items=[]
+            while True:
+                payload=self.get(path,query);items.append(payload)
+                token=payload.get('next_page_token')
+                if not token:return items
+                query['page_token']=token
+        except requests.HTTPError as e:
+            response=e.response
+            message=response.text.lower() if response is not None else ''
+            symbol_error=bool(re.search(r'(invalid|unknown|unsupported|not found|not valid|cannot find).*?(symbol|ticker)|(symbol|ticker).*?(invalid|unknown|unsupported|not found|not valid)',message))
+            if response is None or response.status_code not in (400,422) or not symbol_error:raise
+            if len(symbols)>1:
+                mid=len(symbols)//2
+                return self.isolated(path,symbols[:mid],params)+self.isolated(path,symbols[mid:],params)
+            self.rejected[symbols[0]]=f'{response.status_code}: {message[:200]}'
+            print('Rejected market symbol: '+symbols[0]+' ('+str(response.status_code)+')')
+            return []
     def bars(self,symbols,start,end,adjustment):
         data={s:[] for s in symbols}
         for i in range(0,len(symbols),100):
-            params={'symbols':','.join(symbols[i:i+100]),'start':str(start),'end':str(end),'timeframe':'1Day','feed':'sip','adjustment':adjustment,'limit':10000,'sort':'asc'}
-            while True:
-                payload=self.get('/v2/stocks/bars',params)
+            params={'start':str(start),'end':str(end),'timeframe':'1Day','feed':'sip','adjustment':adjustment,'limit':10000,'sort':'asc'}
+            for payload in self.isolated('/v2/stocks/bars',symbols[i:i+100],params):
                 for symbol,rows in payload.get('bars',{}).items():data.setdefault(symbol,[]).extend(rows)
-                token=payload.get('next_page_token')
-                if not token:break
-                params['page_token']=token
         out={}
         for symbol,rows in data.items():
             if not rows:continue
@@ -32,14 +49,10 @@ class Market:
     def actions(self,symbols,start,end):
         out=[]
         for i in range(0,len(symbols),100):
-            params={'symbols':','.join(symbols[i:i+100]),'start':str(start),'end':str(end),'limit':1000,'data_quality':'all'}
-            while True:
-                payload=self.get('/v1/corporate-actions',params)
+            params={'start':str(start),'end':str(end),'limit':1000,'data_quality':'all'}
+            for payload in self.isolated('/v1/corporate-actions',symbols[i:i+100],params):
                 for typ,rows in payload.get('corporate_actions',{}).items():
                     for row in rows:out.append((typ,row))
-                token=payload.get('next_page_token')
-                if not token:break
-                params['page_token']=token
         return out
 
 def vix_series():
