@@ -4,7 +4,7 @@
 
 **Prepare an exploratory price/regime model in Colab; trading readiness is not established.** Keep existing models and safety checks unchanged.
 
-No app code, database records, schedules, or candidates were changed. No model import or trading is authorized.
+No app/data/candidate changes, imports, or trading.
 
 ## What I could verify
 
@@ -111,10 +111,10 @@ Return notebook/script, manifests, exclusions, splits, held-out predictions, yea
 
 Current gates require three usable walk-forward folds, ROC-AUC ≥0.55 in walk-forward and held-out tests, independent calibration, held-out calibration error ≤0.10, economic return above its threshold and rule baseline, and a verified point-in-time universe. The trainer explicitly carries the survivorship warning. None is waived.
 
-Exploratory training can proceed once fitting prerequisites are documented while coverage remains imperfect; promotion stays blocked. Not every algorithm needs to pass, and additional data guarantees no model's success.
+After documenting prerequisites, exploratory fitting can proceed; promotion stays blocked. Not all algorithms must pass; none is guaranteed to succeed.
 
 Later portfolio replay separately needs cash conservation, actual costs, existing ARM holdings with zero added cash, no same-day buy/sell, and no reuse of proceeds across overlapping positions. Return labels alone cannot prove stop/target behavior: daily bars need conservative ambiguity handling, and gaps cannot fill at unreachable stop prices.
 
 ## Next handoff
 
-Prepare a Colab data-preparation/evaluation specification, not a live import. Obtain full files and adjustment/collection scripts, settle the contracts above, then implement the external experiment only when authorized.
+Obtain full files/scripts, freeze these contracts, then prepare the Colab specification. No implementation yet.
