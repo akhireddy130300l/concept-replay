@@ -10,7 +10,7 @@ BucksHandoff.md supplies frozen policy v1, feature/calibration contracts, hashes
 
 ## Architecture and isolation
 
-The app uses BrowserRouter. Existing model control can archive production versions; its outcome scorer includes automatic retirement/promotion. Bucks must never invoke those paths. Recheck schema, permissions, and schedules before implementation. Add separate registry, intake, scorer, virtual ledger, `/bucks` page, and Python workflow.
+Add separate registry, intake, scorer, ledger, `/bucks` page, and Python workflow within existing BrowserRouter. Existing model control/scoring can archive or promote models; never invoke those paths. Recheck schema, access, and schedules first.
 
 ```text
 Private verified archive → unattended Python 3.12 runner
@@ -24,19 +24,19 @@ Private gauge, attribution, benchmarks, achievements
 
 ## 1. Private artifacts and unattended setup
 
-After approval, create private Lovable Cloud artifact storage and an owner-only Bucks setup uploader. Upload original SwingResults.zip unchanged there. Attaching it here permits inspection, not permanent runner delivery. Never put it in public assets or source control. App storage holds inert files; only the isolated external runner loads executables, never the webpage or existing ML pipeline.
+Create private Lovable Cloud storage and an owner-only setup uploader after approval. Upload original SwingResults.zip unchanged there; chat attachments are inspection-only. No public assets/source-control copies. Store inert files; only the isolated runner loads models.
 
 Verify archive SHA256 `9ddf94ba39e0d75704b7e93a7eca414ddf695a0615af60e015bc8169995f8c19` before extraction and all required member hashes from the handoff before joblib loading. Reject traversal, symlinks, and oversized entries; never run archive scripts. Hashes identify trusted bytes, not the safety of arbitrary pickle uploads.
 
-Provide a dedicated private GitHub Actions workflow, scheduled Python 3.12 runs, manual dry run, pinned actions/dependencies, compatibility checks, and inference fixtures. Keep secrets in GitHub repository secrets and Lovable Cloud secrets, not chat. Give the runner owner/experiment-scoped credentials and temporary artifact access, never a service-role key. Obtain setup authorization before transferring the archive externally; do not log secrets, private holdings, or signed links.
+Provide private GitHub Actions, Python 3.12, scheduled/manual dry runs, pinned actions/dependencies, compatibility checks and fixtures. Store secrets in GitHub/Lovable Cloud, not chat. Use scoped credentials/temporary archive access, never service-role keys. Authorize external transfer; redact private logs.
 
-Verify private-runner allowance and Alpaca SIP access. No paid purchases or silent provider downgrade. If required access/capacity is unavailable, mark setup blocked. Supply full upload, credential, workflow, data, recovery, and disable instructions during implementation.
+Verify free runner capacity/SIP entitlement; otherwise show blocked setup. No purchases/provider downgrade. Deliver upload, credential, workflow, data, recovery and disable instructions.
 
 ## 2. Independent registry and all 11 strategies
 
 Register metadata-only versions: BalancedRF, ExtraTrees, NeuralNet, ElasticNet, LightGBM, XGBoost, CatBoost, HistGB, Logistic, Ridge, Ensemble. Freeze artifact/dataset/feature/target/policy versions, training cutoff, calibration, output types, and evidence; never overwrite existing candidates.
 
-Implement handoff `price_regime_18_v1` exactly: ordered float64 r1/r5/r10/r20/r60, vol5/vol20, range, intraday, volume_ratio, drawdown, trend, relative, spy5/spy20/spyvol, vix/vix5; clip [-10,100], then verified scaler transform. Validate rolling windows, sample standard deviation, raw/adjusted inputs, and missing sessions against external reference fixtures.
+Implement all 18 ordered float64 `price_regime_18_v1` features exactly as in the handoff; clip [-10,100], then verified scaler. Fixture-test formulas, rolling windows, sample standard deviation, adjustments and missing sessions.
 
 Ridge emits expected net fractional return. Other models use positive-class predict_proba followed by exact handoff sigmoid calibration; verify class order. Ensemble averages raw Logistic/ExtraTrees/HistGB/NeuralNet/LightGBM/XGBoost probabilities before its calibration. Preserve negative slopes and disclose them. Never combine Ridge scores with probabilities.
 
@@ -48,7 +48,7 @@ Use Alpaca SIP raw OHLCV/all-adjusted close, adjusted SPY, and Cboe VIX on SPY s
 
 Monthly universe: prior month-end top 500 by trailing 63-session median positive raw close × volume, minimum 40 observations, raw close >=5. Reconcile collection-code candidates/ties or explicitly version prospective differences. After selection exclude DWT, FNGU, FXE, GLD, GLDM, PHYS, PSLV, QQQ, UWT without replacement. Require 61 uninterrupted positive-volume sessions for features. Retain identity, survivorship, historical-ranking, and terminal-payout limitations.
 
-Create scoped authenticated `bucks-prediction-intake`; owner is server-bound. During implementation provide actual endpoint and runnable examples. Contract: experiment/model versions, batch ID, signal session, availability cutoff UTC, feature/universe digests, expected count, and ticker/security rows with output type and finite value or explicit failure. Return receipt ID, server timestamp, acceptance, and counts.
+Implement scoped `bucks-prediction-intake` with server-bound owner. Publish deployed endpoint/examples during implementation. Require handoff receipt v1 fields, finite outputs/explicit failures, and completeness; return server-stamped receipt/status/counts.
 
 Finalize complete batches atomically; identical retries are idempotent, conflicts cannot replace receipts. Deadline: 15 minutes before next regular open, server-derived using exchange sessions. Late/missing forecasts remain visible but cannot create eligible grades or trades; never backfill them. Track every strategy’s universe and failures, not only picks. Receipt proves timing, not external inference integrity.
 
@@ -68,11 +68,11 @@ Fixed ten-session exits supersede earlier proposed stops/circuit breakers. Later
 
 ## 5. Daily automation and independent grading
 
-Use exchange holidays, early closes, daylight saving, and after-close data finalization. Dedicated workflow checkpoints: evidence ingestion, committed fills, settlement, equity marks, matured grading, inference, immutable receipt, and future intents. No intraday polling or edits to existing schedules.
+After finalized session data, checkpoint evidence, committed fills, settlement, equity, grades, inference, receipts and future intents. Respect holidays/early closes/daylight saving. No intraday polling or existing-schedule changes.
 
 Use locks, idempotency, pagination, and bounded outstanding-work retries, not a permanent retry sweeper. Surface delayed/missing runs. Inference failure never erases committed exits. Missed decision windows expire; do not manufacture backfilled forecasts.
 
-Freeze entry/exit session IDs; gaps never compress ten held sessions. Record pending, late, missing entry, interior gap, unresolved exit, scored states; append evidence/grade revisions without rewriting forecasts. Forecast grading is independent of cash/selection. Store gross fraction, target-net result, execution costs, evidence, and method version separately.
+Freeze session IDs; gaps never compress ten held sessions. Preserve pending/late/missing-entry/gap/unresolved/scored states and append revisions. Grade independently of cash/selection; separate gross fraction, target-net, execution costs, evidence and method.
 
 ## 6. Benchmarks, performance, and readiness
 
@@ -84,16 +84,16 @@ Load verified historical summaries as labelled metadata only. Handoff reports no
 
 ## 7. Glossy gauge, attribution, and achievements
 
-Mobile-first glass portfolio design: frosted layers, glossy highlights, Apple-style typography, restrained shine and smooth gauge/value animations, accessible labels, reduced-motion support. Show primary cash plus current holdings exactly once, including ARM. Track declines and stale/missing marks honestly.
+Mobile glossy glass gauge: frosted highlights, Apple typography, smooth animation, accessibility/reduced motion. Count primary cash/holdings once including ARM; show declines and stale/missing marks.
 
 Level 1 targets 1,000 Bucks (virtual points). First complete verified close >=1,000 permanently unlocks Level 2 targeting 2,500 and a dated immutable contribution report. Track Level 2 attainment; invent no further levels. Unknown valuations cannot unlock achievements; achievements add no capital.
 
-Reconcile equity change to legacy ARM movement, ARM conversion costs, and each model’s net contribution: realized/unrealized gains, fees, actions, rounding. Never double-count conversion fees. Reports include evidence date, model attribution, costs, drawdown, and benchmark context. Levels never change allocations/risk.
+Reconcile equity change to legacy ARM, conversion costs, and model realized/unrealized gains, fees, actions and rounding; no double-counting. Dated reports include attribution, costs, drawdown and benchmarks. Goals never alter risk.
 
 ## Technical delivery and validation
 
-Create isolated `public.bucks_` records for metadata, experiments, batches, predictions, market/actions evidence, outcome revisions, accounts/allocations, intents/fills/lots/cash ledger, equity snapshots, achievements/reports. Owner-plus-entitlement reads, validated server-only financial writes, indexed foreign/session keys, pagination and aggregate dashboards, append-only evidence, soft archival, and scoped private artifact access.
+Use new `public.bucks_` tables: metadata, experiments, batches/predictions, evidence/actions/outcomes, accounts/allocations, intents/fills/lots/cash, equity, achievements/reports. Owner-plus-entitlement reads, server-only writes, indexes, pagination/aggregates, append-only evidence, soft archival and private artifact access.
 
-Test archive safety/hashes, inference/calibration parity, universe/features, UTC/session deadlines, batch completeness/replay/conflicts, holidays/ten sessions, units/actions, settlement/zero cash, exact 11-way split, primary trade conflicts, costs/retries/missing exits, benchmark fairness, attribution, milestones, and unauthorized access. Confirm existing models/holdings/predictions/promotions/schedules unchanged. Exercise mobile/desktop dashboard and private runner end to end; report actual evidence and manual steps.
+Test archive/inference parity, universe/features, deadlines/receipts, ten sessions, adjustments/actions, zero-cash settlement, 11-way split, conflicts, costs/retries/gaps, benchmarks, attribution, milestones and access. Verify existing model/portfolio/schedule isolation. Exercise runner and mobile/desktop app; report checks/manual steps.
 
 Deliver full runnable setup/recovery instructions. Until artifacts, credentials, SIP access, dependencies, private workflow, and on-time end-to-end dry run pass, show **Setup incomplete**; do not seed or claim automatic operation. Then seed once and label **Research only — virtual Bucks, no real orders**. Approval precedes implementation, migrations, and workflow activation.
