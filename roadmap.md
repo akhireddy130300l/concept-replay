@@ -60,3 +60,11 @@
 - [x] Supply validated recent Finnhub headlines and summaries to Gemini 3.5 Flash-Lite without Google Search; preserve exact source links, account protection, provider facts fallback, and skip old-method caches
 - [x] Deploy and verify synthesis, fallback, source validation and portal display; 160 tests passed, live ARM helper synthesis passed, desktop/phone display used the live-generated report as an intercepted response, and deployed signed-out access returned 401; scanner, emails and ML news inputs unchanged
 - [ ] Confirm stock search in the owner account; no owner preview session was available for a fully authenticated end-to-end check
+
+## Bucks approved implementation
+- [ ] Build isolated owner-scoped registry, immutable receipts, market evidence, virtual ledger and ten-session grading
+- [ ] Build eleven-strategy unattended runner, feature/calibration parity, private artifacts and setup instructions
+- [ ] Build glossy primary gauge, attribution, comparisons and achievement reports
+- [ ] Test/deploy Bucks and verify isolation, authorization, desktop and mobile
+- [ ] Activate owner’s private runner and seed portfolio — waits for original SwingResults.zip, SIP credentials and private GitHub workflow setup
+- [ ] Verify reduced inspection archive against original member hashes; support unchanged original 52 MB archive through private Bucks uploader

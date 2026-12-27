@@ -22,3 +22,4 @@
 - Frontend routing remains BrowserRouter with React Router's patched major version, and validation uses Zod's patched major version; preserve the existing route and form behavior.
 
 - Stock Research Portal feeds dated Finnhub headlines/summaries to standard Gemini text and preserves provider identity, quotes and exact source links; method-tag cached reports to avoid reusing incompatible Google-grounded payloads.
+- Bucks is isolated under bucks_runner and functions/bucks-* with a service-only atomic persistence path; external Python inference never writes legacy models, and server-side simulation alone controls virtual cash, fills, attribution, and achievements.

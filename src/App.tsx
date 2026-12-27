@@ -15,6 +15,7 @@ import AmericanShadow from "./pages/AmericanShadow";
 import StartToday from "./pages/StartToday";
 import EnglishQuickPractice from "./pages/EnglishQuickPractice";
 import NotFound from "./pages/NotFound";
+import Bucks from "./pages/Bucks";
 
 const FEATURE_PORTFOLIO_AGENT = String(import.meta.env.VITE_FEATURE_PORTFOLIO_AGENT ?? "").toLowerCase() === "true";
 
@@ -35,6 +36,7 @@ const App = () => (
           <Route path="/speaking-gym" element={<Speaking />} />
           <Route path="/stock-insight" element={<StockInsight />} />
           <Route path="/ml-training" element={<MLTraining />} />
+          <Route path="/bucks" element={<Bucks />} />
           <Route path="/american-shadow" element={<AmericanShadow />} />
           <Route path="/start-today" element={<StartToday />} />
           <Route path="/english-quick-practice" element={<EnglishQuickPractice />} />

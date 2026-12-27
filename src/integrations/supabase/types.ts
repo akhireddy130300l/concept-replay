@@ -330,6 +330,432 @@ export type Database = {
         }
         Relationships: []
       }
+      bucks_achievement_reports: {
+        Row: {
+          experiment_id: string
+          id: string
+          level: number
+          report: NonNullable<Json>
+          session: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          experiment_id: string
+          id?: string
+          level: number
+          report: NonNullable<Json>
+          session: string
+          user_id: string
+        }
+        Update: {
+          experiment_id?: string
+          id?: string
+          level?: number
+          report?: NonNullable<Json>
+          session?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bucks_achievement_reports_experiment_id_fkey"
+            columns: ["experiment_id"]
+            isOneToOne: false
+            referencedRelation: "bucks_experiments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bucks_daily_batches: {
+        Row: {
+          accepted: boolean
+          algorithm: string
+          batch_hash: string
+          deadline: string
+          expected_count: number
+          experiment_id: string
+          id: string
+          metadata: NonNullable<Json>
+          received_at: string
+          signal_session: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          accepted: boolean
+          algorithm: string
+          batch_hash: string
+          deadline: string
+          expected_count: number
+          experiment_id: string
+          id?: string
+          metadata: NonNullable<Json>
+          received_at?: string
+          signal_session: string
+          user_id: string
+        }
+        Update: {
+          accepted?: boolean
+          algorithm?: string
+          batch_hash?: string
+          deadline?: string
+          expected_count?: number
+          experiment_id?: string
+          id?: string
+          metadata?: NonNullable<Json>
+          received_at?: string
+          signal_session?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bucks_daily_batches_experiment_id_fkey"
+            columns: ["experiment_id"]
+            isOneToOne: false
+            referencedRelation: "bucks_experiments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bucks_equity_snapshots: {
+        Row: {
+          experiment_id: string
+          id: string
+          session: string
+          snapshot: NonNullable<Json>
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          experiment_id: string
+          id?: string
+          session: string
+          snapshot: NonNullable<Json>
+          user_id: string
+        }
+        Update: {
+          experiment_id?: string
+          id?: string
+          session?: string
+          snapshot?: NonNullable<Json>
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bucks_equity_snapshots_experiment_id_fkey"
+            columns: ["experiment_id"]
+            isOneToOne: false
+            referencedRelation: "bucks_experiments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bucks_experiments: {
+        Row: {
+          active: boolean
+          artifact_path: string | null
+          artifact_verified: boolean
+          created_at: string
+          deleted_at: string | null
+          id: string
+          last_session: string | null
+          name: string
+          policy_version: string
+          revision: number
+          setup: NonNullable<Json>
+          state: NonNullable<Json>
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          artifact_path?: string | null
+          artifact_verified?: boolean
+          created_at?: string
+          deleted_at?: string | null
+          id?: string
+          last_session?: string | null
+          name?: string
+          policy_version?: string
+          revision?: number
+          setup?: NonNullable<Json>
+          state?: NonNullable<Json>
+          user_id: string
+        }
+        Update: {
+          active?: boolean
+          artifact_path?: string | null
+          artifact_verified?: boolean
+          created_at?: string
+          deleted_at?: string | null
+          id?: string
+          last_session?: string | null
+          name?: string
+          policy_version?: string
+          revision?: number
+          setup?: NonNullable<Json>
+          state?: NonNullable<Json>
+          user_id?: string
+        }
+        Relationships: []
+      }
+      bucks_ledger: {
+        Row: {
+          entry: NonNullable<Json>
+          entry_key: string
+          experiment_id: string
+          id: string
+          session: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          entry: NonNullable<Json>
+          entry_key: string
+          experiment_id: string
+          id?: string
+          session: string
+          user_id: string
+        }
+        Update: {
+          entry?: NonNullable<Json>
+          entry_key?: string
+          experiment_id?: string
+          id?: string
+          session?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bucks_ledger_experiment_id_fkey"
+            columns: ["experiment_id"]
+            isOneToOne: false
+            referencedRelation: "bucks_experiments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bucks_market_evidence: {
+        Row: {
+          created_at: string
+          evidence: NonNullable<Json>
+          experiment_id: string
+          id: string
+          retrieval_id: string
+          session: string
+          ticker: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          evidence: NonNullable<Json>
+          experiment_id: string
+          id?: string
+          retrieval_id: string
+          session: string
+          ticker: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          evidence?: NonNullable<Json>
+          experiment_id?: string
+          id?: string
+          retrieval_id?: string
+          session?: string
+          ticker?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bucks_market_evidence_experiment_id_fkey"
+            columns: ["experiment_id"]
+            isOneToOne: false
+            referencedRelation: "bucks_experiments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bucks_model_versions: {
+        Row: {
+          algorithm: string
+          created_at: string
+          experiment_id: string
+          id: string
+          metadata: NonNullable<Json>
+          user_id: string
+          version: string
+        }
+        ComputedFields: never
+        Insert: {
+          algorithm: string
+          created_at?: string
+          experiment_id: string
+          id?: string
+          metadata: NonNullable<Json>
+          user_id: string
+          version: string
+        }
+        Update: {
+          algorithm?: string
+          created_at?: string
+          experiment_id?: string
+          id?: string
+          metadata?: NonNullable<Json>
+          user_id?: string
+          version?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bucks_model_versions_experiment_id_fkey"
+            columns: ["experiment_id"]
+            isOneToOne: false
+            referencedRelation: "bucks_experiments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bucks_outcomes: {
+        Row: {
+          created_at: string
+          experiment_id: string
+          id: string
+          method_version: string
+          prediction_id: string
+          result: NonNullable<Json>
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          experiment_id: string
+          id?: string
+          method_version?: string
+          prediction_id: string
+          result: NonNullable<Json>
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          experiment_id?: string
+          id?: string
+          method_version?: string
+          prediction_id?: string
+          result?: NonNullable<Json>
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bucks_outcomes_experiment_id_fkey"
+            columns: ["experiment_id"]
+            isOneToOne: false
+            referencedRelation: "bucks_experiments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bucks_outcomes_prediction_id_fkey"
+            columns: ["prediction_id"]
+            isOneToOne: false
+            referencedRelation: "bucks_predictions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bucks_predictions: {
+        Row: {
+          batch_id: string
+          entry_session: string
+          exit_session: string
+          experiment_id: string
+          failure: string | null
+          id: string
+          output_type: string
+          ticker: string
+          user_id: string
+          value: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          batch_id: string
+          entry_session: string
+          exit_session: string
+          experiment_id: string
+          failure?: string | null
+          id?: string
+          output_type: string
+          ticker: string
+          user_id: string
+          value?: number | null
+        }
+        Update: {
+          batch_id?: string
+          entry_session?: string
+          exit_session?: string
+          experiment_id?: string
+          failure?: string | null
+          id?: string
+          output_type?: string
+          ticker?: string
+          user_id?: string
+          value?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bucks_predictions_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "bucks_daily_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bucks_predictions_experiment_id_fkey"
+            columns: ["experiment_id"]
+            isOneToOne: false
+            referencedRelation: "bucks_experiments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bucks_runner_credentials: {
+        Row: {
+          created_at: string
+          experiment_id: string
+          expires_at: string
+          id: string
+          revoked_at: string | null
+          token_hash: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          experiment_id: string
+          expires_at: string
+          id?: string
+          revoked_at?: string | null
+          token_hash: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          experiment_id?: string
+          expires_at?: string
+          id?: string
+          revoked_at?: string | null
+          token_hash?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bucks_runner_credentials_experiment_id_fkey"
+            columns: ["experiment_id"]
+            isOneToOne: false
+            referencedRelation: "bucks_experiments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cron_run_locks: {
         Row: {
           locked_until: string
@@ -3394,6 +3820,23 @@ export type Database = {
       }
     }
     Functions: {
+      bucks_commit: {
+        Args: {
+          p_batches: Json
+          p_evidence: Json
+          p_experiment: string
+          p_ledger: Json
+          p_outcomes: Json
+          p_owner: string
+          p_reports: Json
+          p_revision: number
+          p_session: string
+          p_snapshot: Json
+          p_state: Json
+        }
+        Returns: number
+      }
+      bucks_metrics: { Args: { p_experiment: string }; Returns: Json }
       claim_automation_test: {
         Args: { _kind: string; _request_id: string; _user_id: string }
         Returns: boolean

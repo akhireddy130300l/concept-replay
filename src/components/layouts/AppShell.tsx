@@ -10,6 +10,7 @@ import {
   LineChart,
   Cpu,
   Briefcase,
+  Gem,
   LogOut,
   MoreHorizontal,
   X,
@@ -36,6 +37,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Quick English", shortLabel: "English", path: "/english-quick-practice", icon: Keyboard },
   { label: "Stock Insight", shortLabel: "Stocks", path: "/stock-insight", icon: LineChart },
   { label: "ML Training", shortLabel: "ML Lab", path: "/ml-training", icon: Cpu },
+  { label: "Bucks", shortLabel: "Bucks", path: "/bucks", icon: Gem },
   ...(FEATURE_PORTFOLIO_AGENT
     ? [{ label: "Portfolio", shortLabel: "Portfolio", path: "/portfolio", icon: Briefcase }]
     : []),

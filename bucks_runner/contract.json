@@ -1,0 +1,104 @@
+{
+  "archive_sha256": "9ddf94ba39e0d75704b7e93a7eca414ddf695a0615af60e015bc8169995f8c19",
+  "members": {
+    "CatBoost.joblib": "adcdb4ec6da6732bb3b50dcc600955abcf527905e9316f442094cc2aa2bcb63b",
+    "ElasticNet.joblib": "3fa75e5a8512cc35d3182307e82ba4070330e0d8e412894fb1f6ce6d3690b756",
+    "HistGB.joblib": "86fa01bf7ca2fbcefc44804c25a21864c610b0b5f2737b4ff8b7a1d1b8059b00",
+    "scaler.joblib": "1c0138d466a3489a7430a49ef1c3603d13ae2f32c33cfd2b6e661d21a17e2de3",
+    "requirements.txt": "0a04458130df1023b828b36f3735559808bc2f1c293c379908c6cdc49abd63cb",
+    "features.json": "c4269b4f0ebac8405be0d29277c7faa880b6112b82710908e0c67f42e1748085",
+    "Logistic.joblib": "7e3ace47d9c46194e71a5a395e535d1d275ca4a159053616ea4fba913629a050",
+    "BalancedRF.joblib": "4dd819527f5d936dfb0d07004a9beef7ecbdb2c2e655b694fa80719af2e4f8c9",
+    "XGBoost.joblib": "f79c7abd10b529d5cf3b898c85ab0d5e47dab2f446f4699fdaed0098014276db",
+    "calibration.json": "b81f2d302a30d51796bc177892c5ef60c0b64fe2c8fb249054ae909828ed0ae9",
+    "manifest.json": "084669a327ff01e638a586d6b2c07d90e6660620c28d96ad50dadc8be2f42335",
+    "Ridge.joblib": "5b450a5012b9c50bf4af08be2efc7df704c02814cad8e1b0558b1a706ede07e6",
+    "NeuralNet.joblib": "eda0f70f3e18ce95500230be79f15107e5c716acf9f7f1053fbfef8b510ef767",
+    "LightGBM.joblib": "39ef77b5dea010c4cb57ff96cb7d38d016b8264c23e0cdce757116dbaac79194",
+    "ExtraTrees.joblib": "48c60aeee83b801d6645490fd197bf9d0894c72e8433b2692c30b9b23dd696f9"
+  },
+  "features": [
+    "r1",
+    "r5",
+    "r10",
+    "r20",
+    "r60",
+    "vol5",
+    "vol20",
+    "range",
+    "intraday",
+    "volume_ratio",
+    "drawdown",
+    "trend",
+    "relative",
+    "spy5",
+    "spy20",
+    "spyvol",
+    "vix",
+    "vix5"
+  ],
+  "calibration": {
+    "BalancedRF": [
+      11.11016485443372,
+      -5.318483036231622
+    ],
+    "ExtraTrees": [
+      0.05343981579957056,
+      0.10006625444771206
+    ],
+    "NeuralNet": [
+      0.19681167071909117,
+      0.025742742453101645
+    ],
+    "ElasticNet": [
+      5.665067311631758,
+      -2.8065605794193766
+    ],
+    "LightGBM": [
+      -0.700353733477594,
+      0.4976587992725112
+    ],
+    "XGBoost": [
+      1.955498997822843,
+      -0.9004313258323321
+    ],
+    "CatBoost": [
+      -2.1605865067625283,
+      1.266640582653638
+    ],
+    "HistGB": [
+      2.6415845565983824,
+      -1.2666082858776473
+    ],
+    "Logistic": [
+      5.680995799508341,
+      -2.814854743555051
+    ],
+    "Ensemble": [
+      2.3167089385637496,
+      -1.087327337441769
+    ]
+  },
+  "manifest": {
+    "dataset": "Swing_2026-12-25_full.zip",
+    "sha256": "ec6a1721e89ce556cb3d5e99473f968b134b1cd1d6008219d4d3abbd25f17640",
+    "target": "next_open_to_held_session_10_close_v1",
+    "feature_version": "price_regime_18_v1",
+    "experiment": "all_models_v1",
+    "policy": "research_only_v1",
+    "cost_fraction": 0.0015,
+    "seed": 42,
+    "return_unit": "fraction",
+    "python": "3.12.16 (main, Dec  8 2026, 22:30:23) [Clang 23.1.3 ]",
+    "verified_universe": false,
+    "promotion": false,
+    "ensemble": [
+      "Logistic",
+      "ExtraTrees",
+      "HistGB",
+      "NeuralNet",
+      "LightGBM",
+      "XGBoost"
+    ]
+  }
+}
