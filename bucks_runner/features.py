@@ -25,6 +25,7 @@ def select_universe(raw, month_end, sessions):
     """Prospective tie policy: dollar volume descending then ticker ascending."""
     selected=[]; window=sessions[sessions<=pd.Timestamp(month_end)][-63:]
     for ticker,p in raw.items():
+        if ticker=='SPY':continue  # Context/benchmark only; never consume a stock slot.
         p=p.reindex(window); positive=p[(p.close>0)&(p.volume>0)]
         if len(positive)<40 or pd.isna(p.close.iloc[-1]) or p.close.iloc[-1]<5:continue
         selected.append((ticker,float((positive.close*positive.volume).median())))

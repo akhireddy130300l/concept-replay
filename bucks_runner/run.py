@@ -8,6 +8,7 @@ import requests
 import exchange_calendars as xcals
 from .artifacts import CONTRACT,verify_archive
 from .features import FEATURES,build_features,select_universe,calibrated
+from .parity import verify_reference
 from .market import Market,vix_series,normalize_actions
 MODELS=['BalancedRF','ExtraTrees','NeuralNet','ElasticNet','LightGBM','XGBoost','CatBoost','HistGB','Logistic','Ridge','Ensemble']
 def digest(x):return hashlib.sha256(json.dumps(x,sort_keys=True,separators=(',',':')).encode()).hexdigest()
@@ -55,6 +56,11 @@ def main():
         archive=Path(tmp)/'SwingResults.zip'
         r=requests.get(config['url'],timeout=180);r.raise_for_status();archive.write_bytes(r.content)
         paths=verify_archive(archive,Path(tmp)/'models');scaler,estimators,manifest,_=load_models(paths)
+        parity=verify_reference(os.getenv('BUCKS_REFERENCE_FILE'),os.getenv('BUCKS_REFERENCE_SHA256'),scaler,estimators,CONTRACT)
+        if not parity['verified']:
+            print('Inference parity pending: '+parity['reason'])
+            call('bucks-control',{'action':'report','phase':'inference_parity','message':'Pending trusted reference verification: '+parity['reason']})
+            raise ValueError('Trusted numerical inference parity pending')
         symbols=candidates(archive)
         if len(symbols)<500:raise ValueError('Candidate universe too small; reconcile the original collection list')
         month_end=pd.Timestamp(session).replace(day=1)-pd.Timedelta(days=1);month_session=cal.date_to_session(month_end,direction='previous')
@@ -101,7 +107,7 @@ def main():
         if missing:
             raw.update(market.bars(sorted(missing),start,end,'raw'));adj.update(market.bars(sorted(missing),start,end,'all'))
         # After verification, explicitly mark setup before the owner enables the workflow.
-        call('bucks-control',{'action':'verify','sha256':CONTRACT['archive_sha256'],'members':CONTRACT['members'],'feature_digest':digest(FEATURES),'provider':'alpaca_sip','parity_verified':True})
+        call('bucks-control',{'action':'verify','sha256':CONTRACT['archive_sha256'],'members':CONTRACT['members'],'feature_digest':digest(FEATURES),'provider':'alpaca_sip','parity_verified':parity['verified']})
         action_map=normalize_actions(market.actions(sorted(set(universe)|recent_tickers|{'ARM','SPY'}|{l['ticker'] for a in state.get('accounts',[]) for l in a.get('lots',[])}),start,day))
         evidence=[];rid=digest({'session':day,'retrieved':datetime.now(timezone.utc).isoformat()})
         held={l['ticker'] for a in state.get('accounts',[]) for l in a.get('lots',[])}|{i['ticker'] for a in state.get('accounts',[]) for i in a.get('intents',[])}

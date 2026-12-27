@@ -34,3 +34,11 @@ class ContractTests(unittest.TestCase):
             with patch('bucks_runner.artifacts.CONTRACT',{'archive_sha256':hashlib.sha256(a.read_bytes()).hexdigest(),'members':{}}):
                 with self.assertRaisesRegex(ValueError,'unsafe'):verify_archive(a,Path(tmp)/'out')
 if __name__=='__main__':unittest.main()
+
+class UniverseConsistencyTests(unittest.TestCase):
+    def test_spy_excluded_before_top500_without_consuming_a_slot(self):
+        sessions=pd.bdate_range('2026-01-01',periods=63)
+        p=pd.DataFrame({'close':100.,'volume':10000.},index=sessions)
+        raw={'T'+str(i):p for i in range(500)};raw['SPY']=p.assign(volume=1e12)
+        selected=select_universe(raw,sessions[-1],sessions)
+        self.assertEqual(len(selected),500);self.assertNotIn('SPY',selected);self.assertIn('SPY',raw)

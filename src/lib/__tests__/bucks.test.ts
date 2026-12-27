@@ -65,3 +65,19 @@ describe('funded reinvestment regression',()=>{
   const a=r.state.accounts.find(a=>a.model==='SPY')!;const trades=ledger.filter(e=>e.account===a.id);expect(trades.filter(e=>e.type==='buy')).toHaveLength(1);expect(trades.filter(e=>e.type==='sell')).toHaveLength(1);expect(a.lots[0].exit).toBeNull();expect(trades.filter(e=>e.type==='dividend')).toHaveLength(1);expect(Number(a.cash)).toBeGreaterThan(1);expect(Number(a.equity)).toBeCloseTo(Number(a.initial)-Number(a.fees)+Number(a.cash),7);
  });
 });
+
+describe('future dividend receivables',()=>{
+ it('reinvests settled ten-session exit proceeds weeks before dividend payment; counts and pays dividend once',()=>{
+  const s=start().state;const a=s.accounts[0];a.cash='0';a.intents=[];a.lots=[{ticker:'AAA',shares:'1',basis:'100',entry:'2026-12-28',exit:heldExit('2026-12-28'),legacy:false}];
+  const payable='2027-02-15';let session='2026-12-28',state=s,dividends=0,saleNet=0;let boughtBeforePay=false;
+  for(let n=0;n<40;n++){
+   session=nextSession(session);const aaa=market(session,'AAA',100);if(n===0)aaa.actions=[{id:'future-dividend',type:'dividend',amount:2,pay_date:payable}];
+   const r=simulate(state,session,[market(session),aaa,market(session,'BBB',100)],signals('BBB'),session<payable);state=r.state;const account=state.accounts[0];
+   for(const e of r.ledger.filter(e=>e.account===a.id)){if(e.type==='dividend')dividends++;if(e.type==='sell'&&e.ticker==='AAA')saleNet=Number(e.gross)-Number(e.fee);if(e.type==='buy'&&e.ticker==='BBB'&&session<payable&&!boughtBeforePay){boughtBeforePay=true;expect(Number(e.gross)+Number(e.fee)).toBeCloseTo(saleNet,8);}}
+   if(session<payable){expect(account.pending.filter(p=>p.kind==='dividend')).toHaveLength(1);expect(Number(account.pending.find(p=>p.kind==='dividend')!.amount)).toBe(2);}
+   const assets=Number(account.cash)+account.pending.reduce((v,p)=>v+Number(p.amount),0)+account.lots.reduce((v,l)=>v+Number(l.shares)*100,0);expect(Number(account.equity)).toBeCloseTo(assets,9);
+   if(session>=payable){expect(account.pending.filter(p=>p.kind==='dividend')).toHaveLength(0);expect(Number(account.cash)).toBeGreaterThanOrEqual(2);break;}
+  }
+  expect(boughtBeforePay).toBe(true);expect(dividends).toBe(1);
+ });
+});

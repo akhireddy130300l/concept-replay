@@ -76,3 +76,8 @@
 - [x] Install 7,359 original candidates including NA, isolate invalid symbols and enforce independent inference/data coverage
 - [x] Bound missing-outcome reconciliation, preserve classifications and persist private automation failures
 - [x] Deploy and verify scoped authentication; 201 app/database tests, 12 Python tests, 9 API checks and 3 browser checks passed; actual estimator pipeline used synthetic data, not live SIP
+
+## Three targeted Bucks corrections
+- [ ] Separate future dividends from sale-settlement allocation blockers; focused regression
+- [ ] Exclude SPY before top-500 stock ranking, preserve all candidates/context
+- [ ] Add pinned trusted numerical reference verification; real parity waits for independent fixtures

@@ -77,3 +77,20 @@ A verified setup now requires at least 400 selected stocks, at least 80% feature
 All outstanding sale proceeds must settle before new allocation intents. Residual amounts below one cent or 0.1% of inception allocation cannot start a cycle. Available cash is divided across actual eligible picks (up to three); duplicated tickers, zero-share purchases and primary opposite-direction trades are blocked. SPY converts ARM once, then holds indefinitely with split/dividend accounting and initial conversion/purchase costs; it does not rotate every ten sessions.
 
 Daily evidence includes current marks, overnight held-position actions (bounded to 41 sessions), and exact ten-session mature-outcome windows, including symbols no longer in the current universe. RPC queues are paginated past the Data API response cap. Older predictions use at most 200 individual records per run with separate ticker/ten-session windows. Missing entries, unresolved exits and interior gaps are saved explicitly, at most once per session and five total attempts. Exhausted records remain visible in stored outcomes; they are never silently deleted or given invented returns. Private runner failures are saved in `bucks_runner_reports` and shown under Activity. If credentials/network prevent reporting, GitHub's failed run is the remaining evidence.
+
+## Trusted numerical inference parity (required, separate from coverage)
+
+The runner no longer declares parity from successful loading or finite predictions. Before any market download or verification call, it requires `BUCKS_REFERENCE_FILE` (a private JSON path) and `BUCKS_REFERENCE_SHA256` (SHA-256 independently confirmed for the reference export). Without either, it reports **pending** and stops without simulation or an affirmative parity claim. Do not create expected outputs using this runner and then compare it to itself.
+
+Export `bucks_inference_reference_v1` from the trusted original historical training/inference environment. Include `archive_sha256` for the original model archive, the exact `feature_order` from `features.json`, and a nonempty `cases` array. Each case must contain:
+- `sessions`: ordered trading-date strings, at least 61 uninterrupted sessions ending on the reference signal date.
+- `prices`: dated rows with `date,open,high,low,close,adj_close,volume`, using the exact historical adjustment/data revision.
+- `spy` and `vix`: closing-value arrays aligned exactly to `sessions` (SPY using the trusted adjusted series).
+- `expected_features`: all 18 float64 values in the pinned order, before preprocessing.
+- `expected_scaled`: the 18 values after the saved scaler/preprocessor.
+- `expected_raw`: keyed by all eleven strategy IDs; classifiers' positive-class probabilities before calibration, Ridge's decimal return prediction, and Ensemble's mean of its six pinned members before Ensemble calibration.
+- `expected_predictions`: keyed by all eleven strategies; calibrated classifier/Ensemble outputs and unchanged Ridge decimal output.
+
+Provide multiple varied ticker/date cases (including differing market regimes and adjusted prices), originating from the saved prediction reproduction, plus export provenance and model/member hashes. Numerical checks use fixed `(rtol,atol)` of `(1e-9,1e-10)` for features, `(1e-8,1e-9)` for preprocessing, and `(1e-6,1e-8)` for raw/final outputs. Shape changes, nonfinite numbers, reordered features, wrong hashes, missing strategies or out-of-tolerance results fail verification. These fixtures and their trusted expected values have **not been supplied here**; validator unit tests are not historical parity proof.
+
+Future dividends are tagged separately from sale proceeds. Only unsettled sales block allocation; dividends count in equity exactly once and enter settled cash on their payment date. Existing untagged pending items remain conservatively treated as sales. SPY is excluded before the top-500 stock ranking, remains in regime/context and the independent holding benchmark, and its candidate record is unchanged.

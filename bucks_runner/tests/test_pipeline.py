@@ -27,6 +27,7 @@ class PipelineTests(unittest.TestCase):
     self.assertEqual(len(body['models']),11);self.assertEqual(len(body['feature_eligible']),500);self.assertLessEqual(len(body['evidence']),25000)
     for model,rows in body['models'].items():self.assertEqual(len(rows),500);self.assertTrue(all(r['value'] is not None and np.isfinite(r['value']) for r in rows),model)
     return {'ok':True,'dry_run':True,'verified':True}
+   if body.get('action')=='verify':self.assertTrue(body['parity_verified'])
    return {'ok':True}
   with tempfile.TemporaryDirectory() as tmp:
    archive=Path(tmp)/'fixture.zip'
@@ -37,5 +38,5 @@ class PipelineTests(unittest.TestCase):
    class Download:
     def raise_for_status(self):pass
    download=Download();download.content=content
-   with patch.dict(os.environ,{k:'test-only' for k in ('BUCKS_FUNCTIONS_URL','BUCKS_RUNNER_TOKEN','ALPACA_DATA_KEY','ALPACA_DATA_SECRET')}),patch.object(sys,'argv',['run','--dry-run']),patch.object(run,'call',side_effect=call),patch.object(run,'Market',FixtureMarket),patch.object(run,'candidates',return_value=symbols),patch.object(run,'vix_series',return_value=pd.Series(20.,index=sessions)),patch.object(run.requests,'get',return_value=download),patch('bucks_runner.artifacts.CONTRACT',contract):run.main()
+   with patch.dict(os.environ,{k:'test-only' for k in ('BUCKS_FUNCTIONS_URL','BUCKS_RUNNER_TOKEN','ALPACA_DATA_KEY','ALPACA_DATA_SECRET')}),patch.object(sys,'argv',['run','--dry-run']),patch.object(run,'call',side_effect=call),patch.object(run,'verify_reference',return_value={'verified':True}),patch.object(run,'Market',FixtureMarket),patch.object(run,'candidates',return_value=symbols),patch.object(run,'vix_series',return_value=pd.Series(20.,index=sessions)),patch.object(run.requests,'get',return_value=download),patch('bucks_runner.artifacts.CONTRACT',contract):run.main()
   self.assertEqual([name for name,_ in calls],['bucks-control','bucks-control','bucks-prediction-intake'])
