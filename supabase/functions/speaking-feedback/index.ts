@@ -1,3 +1,4 @@
+import { GEMINI_TEXT_MODEL } from "../_shared/gemini-models.ts";
 import { z } from "npm:zod@3";
 import { sealCapability } from "../_shared/secure-capability.ts";
 import { speakingDate, validSpeakingAttempt } from "../_shared/speaking-completion.ts";
@@ -13,7 +14,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const GEMINI_MODEL = "gemini-2.5-flash";
+const GEMINI_MODEL = GEMINI_TEXT_MODEL;
 const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 
 type Body = {

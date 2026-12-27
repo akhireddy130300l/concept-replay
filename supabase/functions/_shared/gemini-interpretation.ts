@@ -1,9 +1,10 @@
 // Direct Gemini structured research interpretation.
 import { geminiGenerate } from "./gemini-direct.ts";
+import { GEMINI_TEXT_MODEL } from "./gemini-models.ts";
 
 import { z } from "https://deno.land/x/zod@v3.23.8/mod.ts";
 
-export const GEMINI_MODEL = "gemini-2.5-flash";
+export const GEMINI_MODEL = GEMINI_TEXT_MODEL;
 
 export const InterpretationSchema = z.object({
   status: z.enum([

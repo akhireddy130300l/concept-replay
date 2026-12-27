@@ -1,3 +1,4 @@
+import { GEMINI_TEXT_MODEL } from "../_shared/gemini-models.ts";
 import { learningMediaLink } from "../_shared/learning-media.ts";
 // Hourly American word email: 2:10 PM–10 PM Eastern. One Gemini call per email.
 // New phrases never repeat; labelled reviews use fresh situations and sentences.
@@ -58,13 +59,13 @@ async function generate(used: string[], themeIdx: number): Promise<Item[]> {
 Focus on natural conversational phrasing native speakers actually say daily, not textbook words or overused slang (avoid "cool", "dude", "awesome", "gonna", "totally", "like", "basically").
 For each: a tiny "situation" recall cue of at most ${EMAIL_CONTENT_LIMITS.situation} words WITHOUT revealing the phrase (e.g. "Help pay for a cake?"), a word or phrase of at most ${EMAIL_CONTENT_LIMITS.word} words, how Americans actually pronounce it in relaxed casual speech (simple respelling with stressed syllable in CAPS, at most ${EMAIL_CONTENT_LIMITS.pronunciation} words, e.g. "water" -> "WAH-der"), a plain meaning of at most ${EMAIL_CONTENT_LIMITS.meaning} words, and one COMPLETE natural everyday sentence of at most ${EMAIL_CONTENT_LIMITS.sentence} words using it. Keep the email's learning content under 40 words. No explanations, stories, or extra instructions.
 Every sentence must be fresh and different. Do NOT use any of these already-used words: ${used.slice(-1500).join(", ") || "(none)"}.`;
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(Deno.env.get("GEMINI_API_KEY") ?? "")}`, {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent?key=${encodeURIComponent(Deno.env.get("GEMINI_API_KEY") ?? "")}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       generationConfig: {
-        temperature: 1.0, responseMimeType: "application/json", thinkingConfig: { thinkingBudget: 0 },
+        temperature: 1.0, responseMimeType: "application/json",
         responseSchema: { type: "ARRAY", items: { type: "OBJECT", properties: { situation: { type: "STRING" }, word: { type: "STRING" }, pronunciation: { type: "STRING" }, meaning: { type: "STRING" }, sentence: { type: "STRING" } }, required: ["situation", "word", "pronunciation", "meaning", "sentence"] } },
       },
     }),
@@ -80,12 +81,12 @@ async function reviewGen(p: Item, themeIdx: number): Promise<{ situation: string
   const theme = THEMES[((themeIdx % THEMES.length) + THEMES.length) % THEMES.length];
   const prompt = `The learner already studied the American English phrase "${p.word}" (${p.meaning}). Old example: "${p.sentence}".
 Write 4 options. Each has a "situation": a tiny recall cue of at most ${EMAIL_CONTENT_LIMITS.situation} words describing a NEW real moment while ${theme}, WITHOUT revealing the phrase. And a "sentence": one COMPLETE fresh natural sentence of at most ${EMAIL_CONTENT_LIMITS.sentence} words using "${p.word}" exactly. Never reuse the old example. No explanations, stories, or extra instructions.`;
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(Deno.env.get("GEMINI_API_KEY") ?? "")}`, {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent?key=${encodeURIComponent(Deno.env.get("GEMINI_API_KEY") ?? "")}`, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       generationConfig: {
-        temperature: 1.0, responseMimeType: "application/json", thinkingConfig: { thinkingBudget: 0 },
+        temperature: 1.0, responseMimeType: "application/json",
         responseSchema: { type: "ARRAY", items: { type: "OBJECT", properties: { situation: { type: "STRING" }, sentence: { type: "STRING" } }, required: ["situation", "sentence"] } },
       },
     }),

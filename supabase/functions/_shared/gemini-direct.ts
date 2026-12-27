@@ -1,6 +1,7 @@
 declare const Deno: { env: { get(name: string): string | undefined } };
+import { GEMINI_TEXT_MODEL, geminiModelFor, geminiThinkingFor } from "./gemini-models.ts";
 // Direct provider only. Never fall back to the Lovable AI Gateway.
-export const DIRECT_GEMINI_MODEL = "gemini-2.5-flash";
+export const DIRECT_GEMINI_MODEL = GEMINI_TEXT_MODEL;
 export async function geminiGenerate(params: {
   prompt: string; system?: string; apiKey?: string; schema?: unknown;
   json?: boolean; search?: boolean; maxTokens?: number; timeoutMs?: number;
@@ -10,7 +11,7 @@ export async function geminiGenerate(params: {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 25_000);
   try {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${DIRECT_GEMINI_MODEL}:generateContent`, {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${geminiModelFor(params.search)}:generateContent`, {
       method: "POST", signal: controller.signal,
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
       body: JSON.stringify({
@@ -18,7 +19,7 @@ export async function geminiGenerate(params: {
         contents: [{ role: "user", parts: [{ text: params.prompt }] }],
         ...(params.search ? { tools: [{ google_search: {} }] } : {}),
         generationConfig: { maxOutputTokens: params.maxTokens ?? 4096,
-          thinkingConfig: { thinkingBudget: 0 },
+          ...geminiThinkingFor(params.search),
           ...(!params.search && (params.json || params.schema) ? { responseMimeType: "application/json" } : {}),
           ...(!params.search && params.schema ? { responseSchema: params.schema } : {}),
         },

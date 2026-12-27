@@ -1,3 +1,4 @@
+import { GEMINI_TEXT_MODEL } from "../_shared/gemini-models.ts";
 // Influence Speaking Gym — generate a fresh scenario via direct Google Gemini.
 // JWT-required. Uses GEMINI_API_KEY. Does NOT use Lovable AI Gateway.
 
@@ -6,7 +7,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
 import { ALL_MODES, type SpeakingMode } from "../_shared/speaking-content.ts";
 
-const GEMINI_MODEL = "gemini-2.5-flash";
+const GEMINI_MODEL = GEMINI_TEXT_MODEL;
 const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 
 type Body = { mode: SpeakingMode; recentTitles?: string[]; recentIds?: string[] };

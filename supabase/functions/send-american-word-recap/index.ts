@@ -1,3 +1,4 @@
+import { GEMINI_TEXT_MODEL } from "../_shared/gemini-models.ts";
 import { learningMediaLink } from "../_shared/learning-media.ts";
 // Daily 10:30 PM Eastern recap: today's hourly words woven into one short story/conversation.
 // One Gemini call per day. Auth: x-cron-secret. UTC callbacks at 02:30/03:30 use the previous Eastern date.
@@ -19,12 +20,12 @@ type Line = { speaker: string; line: string };
 async function story(words: W[]): Promise<{ title: string; lines: Line[] }> {
   const prompt = `Write a short, natural, casual American conversation between two friends, Jake and Mia (about 14-22 lines), that uses ALL of these words/phrases naturally, each at least once: ${words.map((w) => `"${w.word}" (${w.meaning})`).join("; ")}.
 It should feel like a real everyday scene from a movie, not a lesson. Keep each line short and spoken. Also give a short fun title.`;
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(Deno.env.get("GEMINI_API_KEY") ?? "")}`, {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent?key=${encodeURIComponent(Deno.env.get("GEMINI_API_KEY") ?? "")}`, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       generationConfig: {
-        temperature: 0.9, responseMimeType: "application/json", thinkingConfig: { thinkingBudget: 0 },
+        temperature: 0.9, responseMimeType: "application/json",
         responseSchema: { type: "OBJECT", properties: { title: { type: "STRING" }, lines: { type: "ARRAY", items: { type: "OBJECT", properties: { speaker: { type: "STRING" }, line: { type: "STRING" } }, required: ["speaker", "line"] } } }, required: ["title", "lines"] },
       },
     }),

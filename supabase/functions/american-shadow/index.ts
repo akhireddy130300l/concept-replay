@@ -1,7 +1,8 @@
+import { GEMINI_TEXT_MODEL } from "../_shared/gemini-models.ts";
 import { speakingSpeechRequest, speechPcmToWav } from "../_shared/speaking-speech.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 // American Shadow — 10-minute continuous shadowing sessions.
-// Independent module. Text: Google Gemini direct (GEMINI_API_KEY, gemini-2.5-flash).
+// Independent module. Text: Google Gemini direct (GEMINI_API_KEY, gemini-3.5-flash-lite).
 // Voice: direct Gemini PCM/WAV; completed legacy MP3 sessions remain playable.
 // Work runs one unit per invocation, chained via INTERNAL_DISPATCH_SECRET, so a
 // failure only affects the current section and completed sections are never redone.
@@ -13,7 +14,7 @@ const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 const BUCKET = "shadow-audio";
-const TEXT_MODEL = "gemini-2.5-flash";
+const TEXT_MODEL = GEMINI_TEXT_MODEL;
 const TTS_MODEL = "gemini-2.5-flash-preview-tts";
 const VOICE = "onyx"; // adult male
 const TRANSCRIPT_WORDS = 1750;
@@ -102,7 +103,7 @@ async function generateTranscript(topic: string): Promise<string> {
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: instructions }] },
       contents: [{ role: "user", parts: [{ text: `Topic / situation: ${topic}` }] }],
-      generationConfig: { temperature: 0.9, maxOutputTokens: 8192, thinkingConfig: { thinkingBudget: 0 } },
+      generationConfig: { temperature: 0.9, maxOutputTokens: 8192 },
     }),
   });
   if (!res.ok) throw new GatewayError(res.status, (await res.text()).slice(0, 300));

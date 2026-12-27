@@ -1,3 +1,4 @@
+import { GEMINI_TEXT_MODEL } from "../_shared/gemini-models.ts";
 // Influence Speaking Gym — daily 9:00 AM ET progress email.
 // Summarises ALL past speaking sessions: scores, trends, recurring weaknesses,
 // filler/pace habits, and "how you should have spoken" rewrites from the latest rep.
@@ -11,7 +12,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const GEMINI_MODEL = "gemini-2.5-flash";
+const GEMINI_MODEL = GEMINI_TEXT_MODEL;
 const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 
 const esc = (s: string) =>

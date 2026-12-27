@@ -1,3 +1,4 @@
+import { GEMINI_TEXT_MODEL } from "../_shared/gemini-models.ts";
 // Indian Law Daily — one non-repeating law lesson per day at 6:00 PM Eastern.
 // Includes: today's law (with real-world examples + loophole/misuse notes),
 // a short recap of the previously learned law, advocate-grade English terms,
@@ -12,7 +13,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const GEMINI_MODEL = "gemini-2.5-flash";
+const GEMINI_MODEL = GEMINI_TEXT_MODEL;
 const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 
 const esc = (s: unknown) =>

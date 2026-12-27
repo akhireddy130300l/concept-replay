@@ -1,3 +1,4 @@
+import { GEMINI_TEXT_MODEL } from "../_shared/gemini-models.ts";
 import { geminiChatCompletion } from "../_shared/gemini-direct.ts";
 // Phase 0 diagnostic — read-only. No DB writes, no emails, no portfolio records.
 //
@@ -11,7 +12,7 @@ import { geminiChatCompletion } from "../_shared/gemini-direct.ts";
 //   - Yahoo invalid-symbol behavior.
 //   - Finnhub recommendation availability for ARM (counts only).
 //   - Finnhub dynamic peers for ARM (counts + checks, no peer list returned).
-//   - Gemini structured JSON via google/gemini-2.5-flash.
+//   - Gemini structured JSON via gemini-3.5-flash-lite.
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -19,7 +20,7 @@ const CORS = {
     "authorization, x-client-info, apikey, content-type, x-diag-key",
 };
 
-const GEMINI_MODEL = "gemini-2.5-flash";
+const GEMINI_MODEL = GEMINI_TEXT_MODEL;
 const MIN_SESSIONS_REQUIRED = 20;
 const TICKER_RE = /^[A-Z][A-Z0-9.\-]{0,9}$/;
 

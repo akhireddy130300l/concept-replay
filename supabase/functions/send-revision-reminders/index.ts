@@ -1,3 +1,4 @@
+import { GEMINI_TEXT_MODEL, GEMINI_SEARCH_MODEL } from "../_shared/gemini-models.ts";
 import { geminiChatCompletion } from "../_shared/gemini-direct.ts";
 import { sealCapability } from "../_shared/secure-capability.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
@@ -746,7 +747,7 @@ Case 3 — no current company-specific news:
 
   try {
     const res = await geminiChatCompletion({
-        model: "gemini-2.5-flash",
+        model: GEMINI_SEARCH_MODEL,
         messages: [{ role: "user", content: prompt }],
         tools: [{ google_search: {} }],
       });
@@ -2606,7 +2607,7 @@ async function generateTopicDescription(topic: string, preview = false): Promise
 
   try {
     const response = await geminiChatCompletion({
-        model: "gemini-2.5-flash",
+        model: GEMINI_TEXT_MODEL,
         messages: [
           {
             role: "system",
@@ -2737,7 +2738,7 @@ async function generateMCQ(topic: string): Promise<MCQ | null> {
 
   try {
     const response = await geminiChatCompletion({
-        model: "gemini-2.5-flash",
+        model: GEMINI_TEXT_MODEL,
         messages: [
           {
             role: "system",

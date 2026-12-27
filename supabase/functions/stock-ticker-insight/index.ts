@@ -6,8 +6,9 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@4";
 import { marketFallback } from "./fallback.ts";
+import { GEMINI_SEARCH_MODEL, geminiThinkingFor } from "../_shared/gemini-models.ts";
 
-const GEMINI_MODEL = "gemini-2.5-flash";
+const GEMINI_MODEL = GEMINI_SEARCH_MODEL;
 const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 const TICKER_RE = /^[A-Z][A-Z0-9.\-]{0,9}$/;
 const CACHE_TTL_MIN = 30;
@@ -170,7 +171,7 @@ async function handle(req: Request): Promise<Response> {
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: buildPrompt(rawTicker) }] }],
         tools: [{ google_search: {} }],
-        generationConfig: { temperature: 0.4, maxOutputTokens: 4096, thinkingConfig: { thinkingBudget: 0 } },
+        generationConfig: { temperature: 0.4, maxOutputTokens: 4096, ...geminiThinkingFor(true) },
       }),
     }).catch(() => null);
 
