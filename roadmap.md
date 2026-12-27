@@ -62,9 +62,11 @@
 - [ ] Confirm stock search in the owner account; no owner preview session was available for a fully authenticated end-to-end check
 
 ## Bucks approved implementation
-- [ ] Build isolated owner-scoped registry, immutable receipts, market evidence, virtual ledger and ten-session grading
-- [ ] Build eleven-strategy unattended runner, feature/calibration parity, private artifacts and setup instructions
-- [ ] Build glossy primary gauge, attribution, comparisons and achievement reports
-- [ ] Test/deploy Bucks and verify isolation, authorization, desktop and mobile
+- [x] Build isolated owner-scoped registry, immutable receipts, market evidence, virtual ledger and ten-session grading
+- [x] Build eleven-strategy unattended runner, feature/calibration contracts, private artifacts and setup instructions; 15 inference/config files match hashes, all eleven load under Python 3.12.16
+- [x] Build glossy primary gauge, attribution, comparisons, uncertainty and achievement reports
+- [x] Test/deploy Bucks and verify isolation, authorization, desktop and mobile; 190 app/database/helper tests, 7 Python contract tests, 7 browser checks and 5 deployed API checks passed
 - [ ] Activate owner’s private runner and seed portfolio — waits for original SwingResults.zip, SIP credentials and private GitHub workflow setup
-- [ ] Verify reduced inspection archive against original member hashes; support unchanged original 52 MB archive through private Bucks uploader
+- [x] Verify reduced inspection archive against original member hashes; support original 52 MB private upload with 64 MB cap; generated 52 MiB TUS upload passed
+
+- [ ] Verify original collection candidate/instrument rules, SIP/corporate-action data, and independent feature parity with real data — waits for original archive/data access and first private workflow dry run

@@ -1,6 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {simulate,emptyState,MODELS,q,grade,type Bar,type State} from '../../../supabase/functions/_shared/bucks/engine';
 import {isSession,nextSession,heldExit,deadline,nyTime} from '../../../supabase/functions/_shared/bucks/calendar';
+import {researchChecks,blockInterval} from '../../../supabase/functions/_shared/bucks/readiness';
 const market=(session:string,ticker='ARM',price=200):Bar=>({session,ticker,open:price,close:price,adj_close:price,volume:10000,retrieval_id:'a'.repeat(64),source:'alpaca_sip',actions_complete:true,actions:[]});
 const signals=(ticker='AAPL')=>Object.fromEntries(MODELS.map(m=>[m,[{ticker,value:m==='Ridge'?0.1:0.6,output_type:m==='Ridge'?'expected_net_fraction':'probability_net_positive'}]]));
 const start=()=>simulate(emptyState(),'2026-12-28',[market('2026-12-28')],signals(),true);
@@ -27,3 +28,7 @@ describe('Bucks session/target contract',()=>{
  it('stores decimals, adjusted next open to tenth close, not percentage points',()=>{const entry=market('2026-12-28','ARM',100),exit=market('2027-01-11','ARM',110);const r=grade(entry,exit,[entry,exit],[entry.session,exit.session]);expect(r.status).toBe('scored');expect(r.gross_fraction).toBeCloseTo(0.1);expect(r.target_net_fraction).toBeCloseTo(0.0985);});
  it('does not compress an interior missing trading session',()=>{const a=market('2026-12-28'),b=market('2027-01-11');expect(grade(a,b,[a,b],['2026-12-28','2026-12-29','2027-01-11']).status).toBe('interior_gap');});
 });
+
+describe('research evidence gates',()=>{it('retains 0.55 classifier AUC requirement and leaves independent checks pending',()=>{const c=researchChecks('Logistic',{auc:.54,matured_dates:70,matured:600,forecasts:600,on_time_outputs:600,brier:.2,ece:.03});expect(c.find(x=>x.name==='Classifier AUC ≥ 0.55')?.status).toBe('Not met');expect(c.find(x=>x.name==='Independent identity/universe review')?.status).toBe('Pending');});it('does not treat Ridge ranking AUC as classifier readiness',()=>{expect(researchChecks('Ridge',{auc:.6}).some(x=>x.name.includes('Classifier AUC'))).toBe(false);});});
+
+describe('time-block uncertainty',()=>{it('does not invent confidence bounds from short forward history',()=>{expect(blockInterval([.01,.02]).status).toBe('Pending');});it('preserves constant paired excess returns in block confidence bounds',()=>{const r=blockInterval(Array(70).fill(.02));expect(r.status).toBe('Measured');expect(r.lower).toBeCloseTo(.02);expect(r.upper).toBeCloseTo(.02);});});

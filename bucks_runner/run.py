@@ -34,6 +34,7 @@ def load_models(paths):
     manifest=json.loads(paths['manifest.json'].read_text());features=json.loads(paths['features.json'].read_text());calibration=json.loads(paths['calibration.json'].read_text())
     ordered=features if isinstance(features,list) else features.get('features',features.get('feature_order'))
     if ordered!=FEATURES:raise ValueError('feature-order mismatch; inspect original schema before loading')
+    if calibration!=CONTRACT['calibration']:raise ValueError('calibration contract mismatch')
     for k in ('target','feature_version','return_unit','ensemble'):
         if manifest.get(k)!=CONTRACT['manifest'][k]:raise ValueError('manifest mismatch: '+k)
     # Original calibration shapes must be confirmed; supplied pairs are pinned by archive.

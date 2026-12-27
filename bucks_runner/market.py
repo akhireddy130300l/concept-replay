@@ -8,7 +8,7 @@ class Market:
     def get(self,path,params):
         for attempt in range(3):
             r=requests.get(self.BASE+path,params=params,headers=self.headers,timeout=60)
-            if r.status_code in (429,500,502,503,504) and attempt<2:time.sleep(2**attempt);continue
+            if r.status_code in (429,500,502,503,504) and attempt<2:time.sleep(min(60,float(r.headers.get('Retry-After',60 if r.status_code==429 else 2**attempt))));continue
             if r.status_code in (401,403):raise RuntimeError('SIP data access unavailable; no provider downgrade')
             r.raise_for_status();return r.json()
         raise RuntimeError('market request failed')

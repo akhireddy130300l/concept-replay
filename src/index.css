@@ -300,6 +300,7 @@
 }
 
 @layer components {
+  .bucks-surface .glass-card { border-radius: 1.5rem; border: 1px solid hsl(var(--border) / .6); }
   .bucks-surface { font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif; }
   .bucks-badge { @apply inline-flex items-center gap-1.5 rounded-full border border-accent/20 bg-accent/10 px-3 py-1.5 text-[11px] font-medium text-accent; }
   .bucks-hero { @apply relative overflow-hidden rounded-[2rem] border p-5 sm:p-7; border-color: hsl(var(--border) / .7); background: radial-gradient(ellipse at 80% 10%, hsl(var(--accent) / .1), transparent 55%), radial-gradient(ellipse at 20% 100%, hsl(var(--primary) / .08), transparent 60%), var(--gradient-glass); box-shadow: var(--shadow-card), inset 0 2px 0 hsl(var(--card) / .9); backdrop-filter: blur(28px); }

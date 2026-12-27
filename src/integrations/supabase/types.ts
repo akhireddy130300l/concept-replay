@@ -3836,7 +3836,21 @@ export type Database = {
         }
         Returns: number
       }
+      bucks_create_experiment: {
+        Args: { p_metadata: Json; p_owner: string }
+        Returns: string
+      }
       bucks_metrics: { Args: { p_experiment: string }; Returns: Json }
+      bucks_outcome_work: {
+        Args: { p_experiment: string; p_session: string; p_start: string }
+        Returns: {
+          entry_session: string
+          exit_session: string
+          id: string
+          ticker: string
+        }[]
+      }
+      bucks_pending_start: { Args: { p_experiment: string }; Returns: string }
       claim_automation_test: {
         Args: { _kind: string; _request_id: string; _user_id: string }
         Returns: boolean
