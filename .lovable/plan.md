@@ -6,18 +6,15 @@ Record external predictions before entry, grade ten-session outcomes, and compar
 
 External training/simulations are reported complete, but the attached ZIP is an audit, not model results. Request manifests/summaries later; do not claim readiness or import historical forecasts.
 
-No implementation yet. Daily external delivery awaits the user's answer.
+No implementation yet. Delivery choice: an unattended external runner automates daily predictions, paper simulation, and forward testing together. Full build instructions will follow; this plan does not authorize implementation.
 
-## Existing architecture reviewed
+## Architecture review and required isolation
 
-- Add Bucks within existing React Router/layouts, not a new application stack.
-- Read owner-scoped `portfolio_positions` only to propose an ARM inception snapshot; never write simulated positions back.
-- Existing `model_versions` registration retires candidates by algorithm without dataset/target scoping; its previous-model lookup is broad. Use a new registry.
-- Existing `score-prediction-outcomes` has legacy close-based scoring and automatic promotion. Bucks needs a separate scorer with no promotion path.
-- Inspected backtest tables are empty, not owner-account ledgers, and default to 100,000 initial cash. Do not repurpose them.
-- Current prediction/backtest reads are entitlement-based; Bucks needs owner isolation plus entitlement.
-- Yahoo chart parsing lacks opening prices/adjustment factors and filters missing bars. It cannot implement the new labels unchanged.
-- Leave current GitHub training workflow, stock emails, portal, and safety checks untouched.
+- The app uses BrowserRouter; add Bucks within its current routing/layouts.
+- Current model control can archive production versions; the outcome scorer includes automatic retirement/promotion. Bucks must never invoke those write paths.
+- Use separate model metadata, predictions, scoring, accounts, and ledgers rather than repurposing the current model system.
+- Before implementation, revalidate existing table contents, access policies, registration scoping, provider adjustment support, and scheduling. Earlier architecture findings are not a substitute for these checks.
+- Read existing owner holdings only to propose an inception snapshot. Never write simulated holdings back. Leave stock emails, portal, existing training, and safety checks untouched.
 
 ## Product behavior
 
@@ -43,7 +40,7 @@ Do not reuse legacy close-based percentage-point targets. Distinguish classifier
 
 ### 2. Commit external daily predictions before entry
 
-Models stay external. Await the user's delivery choice: user-run Colab, a separate unattended runner, or their existing daily process. Missing daily runs stay missing; Cloud cannot create model predictions without an external producer.
+Models stay external in a dedicated unattended runner, separate from existing training. Colab remains the training environment, not the assumed always-on scheduler. The runner loads frozen external versions, builds past-only features, and submits every family's daily outputs. Missing runs stay missing.
 
 Receive model/version, signal date, frozen universe, feature snapshot/digest and availability cutoff, output type/units, and all eligible predictions or explicit failures. Track every family's coverage, not only top picks.
 
@@ -63,7 +60,7 @@ Zero-volume bars, gaps, identity questions, or terminal events remain unavailabl
 
 Grade after the actual tenth held session closes with valid evidence. Separate pending, late, missing entry, interior gap, unresolved exit, and scored. Store gross fraction returns, cost-adjusted results, entry/exit evidence, scoring time, and method version. Forecast grading is independent of account affordability.
 
-Use bounded idempotent workers, locks, pagination, and checkpoints. Add one daily orchestration schedule after regular close and bounded retries only while work is outstanding, accommodating early closes/data finalization. No intraday polling or changes to existing schedules.
+Use bounded idempotent workers, locks, pagination, and checkpoints. Add one daily orchestration schedule after regular close and bounded retries only while work is outstanding, accommodating early closes/data finalization. No intraday polling or changes to existing schedules. The external runner commits signals after completed-session data is available; next-open fills are recorded later from actual opening evidence, never guessed at submission. Daily orchestration reconciles fills, marks portfolios, grades matured predictions, then accepts the next batch. Each phase checkpoints independently; failures cannot silently skip or duplicate trades. Missed entry windows expire rather than execute retroactively. Surface stale data, failed runs, and blocked simulations, with bounded retries and alerts. Runner hosting, secrets, dependencies, artifact checksums, schedule/timezone handling, and recovery instructions belong in the later build instructions; no assumption of free or guaranteed runner availability.
 
 ### 4. ARM-funded simulation and fair benchmarks
 
@@ -118,4 +115,4 @@ Every name above receives the `bucks_` prefix. Use owner-plus-entitlement reads,
 
 ## Inputs before implementation
 
-Confirm delivery, all-family manifests/output schemas, feature/universe/adjustment contracts, provider availability, ARM quantity/inception, and policy/cost/readiness definitions before implementation.
+Delivery is confirmed. Before implementation, obtain all-family manifests/output schemas, feature/universe/adjustment contracts, a viable external runner host and data access, current ARM quantity/inception approval, and frozen policy/cost/readiness definitions. No historical model imports or broker connections. Full build instructions will follow.
