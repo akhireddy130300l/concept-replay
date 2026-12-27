@@ -43,13 +43,13 @@ Entry day is held session one. Historical `0.05` means 5%; the existing return r
 
 **Multiplying by 100 fixes units, not the different entry timing or classification.** Never place these historical labels in existing outcome fields or claim directly comparable classifier accuracy.
 
-### Features and evaluation need their own contract
+### Features, evaluation, and units
 
-The current trainer expects price/technical features plus news, analyst, company, sector, and rule-derived descriptors. The historical files lack those non-price inputs. Use a separate price/regime contract rather than filling absent historical news or ratings with zeros or current values.
+The current trainer expects price/technical inputs plus news, analyst, company, and sector information absent from this dataset. Use a separate price/regime contract; do not fill missing history with zeros or current values.
 
-The trainer already has chronological train, selection, calibration, test regions, shared walk-forward folds, and training-only preprocessing. Its purge is a fixed calendar-day gap; this historical track needs exact exit-date overlap checks at every boundary, keeping all symbols from one signal date together.
+The trainer separates chronological training, selection, calibration, and test regions, uses shared walk-forward folds, and fits preprocessing on training data. Its fixed calendar-day purge needs exact exit-date overlap checks for this track.
 
-Existing economic metrics subtract **0.15 percentage points** per trade, equivalent to **0.0015** as a fraction. The readiness EV threshold of **0.01 percentage points** converts to **0.0001**. These are unit conversions, not new recommended thresholds. A separate policy must specify units and appropriate benchmarks explicitly.
+Current round-trip friction is **0.15 percentage points = 0.0015 as a fraction**. Its EV readiness threshold is **0.01 percentage points = 0.0001**. These are conversions, not proposed new thresholds. Historical evaluation needs explicitly versioned units and benchmarks.
 
 ### Important model-isolation blocker
 
@@ -59,21 +59,19 @@ Therefore **different dataset versions or names alone do not protect existing ca
 
 ## Requirements before fitting external models
 
-### 1. Reproducible input and independent versions
+### 1. Reproducible inputs and independent versions
 
-Bring the full prices, labels, membership, SPY/raw and adjusted SPY, VIX, assets, settings, and collection/audit scripts into your Colab workspace. Include file checksums, extraction timestamp, adjustment settings, provider/feed, schemas, trading calendar, and deterministic universe ranking/tie rules. The attached samples cannot validate the full joins or feature calculations.
+Colab needs the full prices, labels, membership, SPY/raw and adjusted SPY, VIX, assets, settings, and collection/audit scripts. Include checksums, extraction timestamp, adjustment settings, schemas, trading calendar, and deterministic universe ranking/tie rules. Samples cannot validate full joins/features.
 
-Keep raw files immutable and log every transformation/exclusion. Version dataset, target, features, experiment, and evaluation policy independently. Suggested historical target: `next_open_to_held_session_10_close_v1`, with `return_unit=fraction`. Leave existing versions untouched.
+Keep raw files immutable and log exclusions. Independently version dataset, target, features, experiment, and evaluation policy. Suggested target: `next_open_to_held_session_10_close_v1`, with `return_unit=fraction`. Existing versions remain untouched.
 
-### 2. Identity, instruments, and executable observations
+### 2. Identity, instruments, and executable bars
 
-Use dated security/issuer identity mappings. Separate reused ticker histories before rolling calculations; a long gap is a review flag, not proof of reuse. Reset windows across unverified identity changes rather than joining unrelated companies.
+Use dated security/issuer mappings; separate reused ticker histories and reset rolling windows across unverified identity changes. Long gaps alone do not prove reuse.
 
-Define common-stock eligibility, including treatment of ADRs/share classes, before universe ranking. The nine flagged candidates are DWT, FNGU, FXE, GLD, GLDM, PHYS, PSLV, QQQ, and UWT. This heuristic is not exhaustive instrument certification.
+Define stock eligibility, including ADRs/share classes, before ranking. The nine flagged instruments are DWT, FNGU, FXE, GLD, GLDM, PHYS, PSLV, QQQ, and UWT; the heuristic is not exhaustive certification.
 
-Preserve flagged records in the audit. Exploratory fitting may use verified eligible segments with disclosed exclusions and sensitivity comparisons. Do not blanket-delete flagged companies and call the result unbiased.
-
-Treat zero-volume bars as unavailable execution evidence. Distinguish provider gaps from non-trading sessions; never forward-fill executable entries/exits or let missing bars shorten the ten-session horizon.
+Preserve flagged records in the audit. Fit verified segments with disclosed exclusions and sensitivity comparisons, not blanket company deletion. Zero-volume bars cannot establish executable fills. Distinguish provider gaps from non-trading sessions; never forward-fill entries/exits or shorten the holding horizon.
 
 ### 3. Missing outcomes and survivorship limitations
 
@@ -85,13 +83,13 @@ The audit cannot reproduce top-500 rankings against all excluded candidates beca
 
 ### 4. Adjustments and information timing
 
-Confirm split/dividend adjustment conventions and sample-check corporate actions and representative prices independently where feasible. The scaled opening price is a research-return convention, not a literal cash fill. Future portfolio accounting needs compatible share/action treatment and must not count dividends twice.
+Confirm split/dividend adjustments; sample-check actions and market prices independently where feasible. Scaled opening prices are a return convention, not literal cash fills. Future accounting must handle shares/actions without double-counting dividends.
 
-Prefer historical returns and consistent adjusted ratios over retrospectively adjusted absolute price levels as inputs. Validate adjustment consistency across OHLC, volume, and dollar-volume ranks; do not mix incompatible adjusted prices and volumes.
+Prefer historical returns/ratios over retrospectively adjusted absolute levels. Validate consistent OHLC/volume adjustments and dollar-volume ranks.
 
-Only use information available before the next opening. Same-day stock/SPY/VIX closes require an after-close decision cutoff and availability assumption; otherwise lag them. Calendar alignment alone does not prove availability. Never fill earlier context with future observations.
+Use only information available before the next open. Same-day stock/SPY/VIX closes require an after-close cutoff and availability assumption; otherwise lag them. Alignment alone does not prove timely availability; never fill context from future observations.
 
-Apply monthly membership only during its effective month using prior-month evidence. Disclose the early minimum-40 versus full-63-session lookback/warm-up policy. Future membership, coverage-end dates, target status, later-derived review flags, and exit fields must never become predictors.
+Apply membership only in its effective month using prior-month evidence. Disclose the early minimum-40 versus full-63-session lookback. Exclude future membership, coverage ends, target status, later-derived review flags, and exit fields from predictors.
 
 ### 5. Freeze the target, splits, and benchmarks
 
@@ -105,13 +103,13 @@ Report classifier ROC/PR-AUC, Brier/calibration scores, daily top-k returns, cos
 
 Use price/momentum and investable SPY/cash baselines under identical target, universe, dates, costs, and funding rules. These files cannot faithfully recreate the legacy news/rule baseline; label substitutes honestly rather than claiming the legacy baseline gate passed.
 
-### 6. Affordable Colab experiment and return package
+### 6. Affordable Colab experiment
 
-Begin with validation and a bounded chronological smoke test, then regularized linear models and a small LightGBM run. Expand algorithms only after the pipeline passes and useful out-of-sample evidence appears; avoid large ten-model searches initially.
+Start with validation and a bounded chronological smoke test, then regularized linear models and a small LightGBM run. Expand algorithms only after useful out-of-sample evidence; avoid large ten-model searches initially.
 
-Use compact columnar working files, explicit types, bounded workers, checkpoints, fixed seeds, and pinned versions. Preserve all years/regimes and do not repeatedly select models using test results.
+Use compact working files, explicit types, bounded workers, checkpoints, fixed seeds, and pinned versions. Preserve years/regimes and never repeatedly select models using test results.
 
-Return the executed notebook/script, manifests, exclusions, split dates, held-out predictions, metrics by year/regime, cost sensitivity, fitted preprocessing/calibrator, and artifact checksums. Include no credentials. Review executable artifact provenance before loading; arbitrary pickle files are unsafe to import.
+Return the executed notebook/script, manifests, exclusions, split dates, held-out predictions, year/regime metrics, cost sensitivity, fitted preprocessing/calibrator, and artifact checksums. Include no credentials. Review artifact provenance before loading executable models; arbitrary pickles are unsafe.
 
 ## Readiness remains separate
 
