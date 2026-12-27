@@ -1,4 +1,5 @@
 import { computeHorizonOutcome } from "./prediction-outcomes.ts";
+import { marketContextForDate } from "./market-context.ts";
 // Swing Trader Watch — ML training data pipeline.
 // - saveTrainingExamples: one row per checked ticker per run.
 // - updateOutcomes: refresh outcome rows for examples from the last 40 sessions.
@@ -100,6 +101,30 @@ export async function saveTrainingExamples(
       timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit",
     }).format(new Date());
 
+    // Reuse same-date context; if unavailable, fetch two public benchmarks.
+    // Provider failure leaves unknown context rather than inventing a label.
+    let regime: { id: string; broad_market_label: string; volatility_label: string } | null = null;
+    try {
+      const existing = await admin.from("market_regimes")
+        .select("id,broad_market_label,volatility_label").eq("regime_date", checkedDateEt).maybeSingle();
+      regime = existing.data;
+      if (!regime) {
+        const [spy, vix] = await Promise.all([
+          fetchYahooChartWithRetry("SPY", 1), fetchYahooChartWithRetry("^VIX", 1),
+        ]);
+        const context = spy.ok === true && vix.ok === true
+          ? marketContextForDate(checkedDateEt, spy.chart, vix.chart) : null;
+        if (context) {
+          const saved = await admin.from("market_regimes").upsert(context, { onConflict: "regime_date", ignoreDuplicates: true });
+          if (!saved.error) {
+            const recorded = await admin.from("market_regimes")
+              .select("id,broad_market_label,volatility_label").eq("regime_date", checkedDateEt).maybeSingle();
+            regime = recorded.data;
+          }
+        }
+      }
+    } catch { console.warn("[ml-training] market context unavailable"); }
+
     for (const r of result.all) {
       const inp = inputByTicker.get(r.ticker);
       const d = r.deep;
@@ -116,6 +141,8 @@ export async function saveTrainingExamples(
         ticker: r.ticker,
         company: r.company,
         checked_date_et: checkedDateEt,
+        market_regime_id: regime?.id ?? null,
+        market_regime_label: regime ? `${regime.broad_market_label}/${regime.volatility_label}` : null,
         provider: r.modelUsed,
         was_selected: r.status === "selected",
         status_at_check: r.status,

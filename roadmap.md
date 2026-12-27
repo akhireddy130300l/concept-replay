@@ -36,5 +36,13 @@
 - [ ] Master phase 3: align model evaluation, stock emails, and research portal; demonstrate reliable out-of-sample results before paper trading
 - [ ] Paper trading: wait for verified foundations; start with supplied holdings only and no same-day buy/sell
 
+## Before paper trading: option 1 verification
+- [x] Exercise the real Start Today sender: three ideas for December 26 were accepted by Resend and marked sent; remove the temporary check and preserve the normal daily schedule
+- [x] Fill available historical market context: all 3,819 active examples have context IDs and labels; new benchmark labels use only prior completed SPY/VIX sessions, with explicit source metadata
+- [x] Save fresh live evaluations for all ten candidate models and refresh 5,730 predictions; unchanged datasets skip refitting while refreshing all ten models
+- [x] Keep future scanner context recording bounded and honest: reuse same-date context, fetch two benchmarks when needed, and leave unavailable evidence unknown
+- [ ] Confirm the Start Today email appears in the recipient's inbox; provider acceptance is confirmed, but the available Resend credential cannot read delivery events
+- [ ] Model reliability remains a blocker: none of the ten candidates passes foundation checks; independent calibration data and verified historical stock-universe membership remain insufficient, and a consistent unseen-data trading edge is not demonstrated
+
 - [ ] Two legacy learning-audio warnings remain until previously issued seven-day storage links expire; revoking them immediately would require a separately approved storage change. New email links recheck entitlement at playback.
 - [ ] Real inbox delivery and physical audio playback remain unverified; require an actual recipient check. Older unsigned quiz links are intentionally disabled; use new reminder emails.
