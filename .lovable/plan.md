@@ -2,7 +2,7 @@
 
 ## Purpose and boundaries
 
-Build a separate research workspace that records external historical models' predictions before entry, measures subsequent ten-session outcomes, and compares virtual portfolios. It must never place real orders, import executable historical models, promote models, or alter existing models/candidates/safety checks.
+Record external predictions before entry, grade ten-session outcomes, and compare virtual portfolios. No real orders, executable imports, promotion, or changes to existing models/candidates/safety checks.
 
 External training/simulations are reported complete, but the attached ZIP is an audit, not model results. Request manifests/summaries later; do not claim readiness or import historical forecasts.
 
@@ -51,13 +51,13 @@ Bind owner to the authenticated principal and server-stamp receipt. Use a versio
 
 Finalize each model/date batch atomically, including chunk completeness. Identical retries are idempotent; conflicts cannot replace it. Late batches remain visible but cannot create eligible forward grades/fills. Never backfill missed forecasts. Receipt proves commitment time, not external inference integrity; show that limitation.
 
-Machine submissions need a dedicated account-scoped credential/signature and replay protection, not current ML registry credentials. No private holdings are sent externally without approval.
+Use dedicated scoped machine credentials/signatures and replay protection, not existing ML credentials. No private holdings go externally without approval.
 
 ### 3. Separate evidence and ten-session scoring
 
 Use exchange sessions, holidays, early closes, and daylight-saving time. Freeze entry/exit session IDs on acceptance; never count elapsed days or compress missing bars.
 
-A new evidence adapter retains raw opens/closes, adjusted closes/factors, volume, currency, provider, session/retrieval times, and corporate actions. Confirm provider/adjustments match training before launch; never silently substitute raw closes. Fetch each security/session once across all models/benchmarks.
+Retain raw opens/closes, adjustment factors, volume, currency, provider/session/retrieval times, and actions. Confirm compatibility with training; never silently substitute raw closes. Fetch each security/session once.
 
 Zero-volume bars, gaps, identity questions, or terminal events remain unavailable/unresolved, not invented fills. Provider corrections append evidence revisions without changing committed forecasts.
 
@@ -69,7 +69,7 @@ Use bounded idempotent workers, locks, pagination, and checkpoints. Add one dail
 
 Initialize with user-confirmed current ARM shares and **zero cash**, valued using fresh inception evidence, not old screenshots. Cost basis is context, not starting equity.
 
-Give each model version and benchmark an isolated counterfactual account with identical ARM shares/zero cash. These are comparisons, not added money in one combined portfolio. Prohibit borrowing, leverage, short sales, deposits, negative cash, and duplicate proceeds reuse.
+Each model/benchmark gets an isolated comparison account with identical ARM/zero cash, not added funds in a combined account. No borrowing, leverage, shorts, deposits, negative cash, or proceeds reuse.
 
 Freeze identical allocation/rebalance/cost rules. Initial ARM is a seasoned holding, not a new purchase on inception. Precommitted sales can fund purchases: execute sale, deduct costs, then buy only from available proceeds under an explicit settlement assumption. Never anticipate future sale proceeds.
 
@@ -118,4 +118,4 @@ Every name above receives the `bucks_` prefix. Use owner-plus-entitlement reads,
 
 ## Inputs before implementation
 
-Confirm daily external delivery, obtain all-family metadata/result manifests and output schemas, verify feature/universe/adjustment contracts and provider availability, confirm ARM quantity/inception, and freeze portfolio/cost/benchmark/readiness policies. Nothing is implemented while these choices and evidence remain under review.
+Confirm delivery, all-family manifests/output schemas, feature/universe/adjustment contracts, provider availability, ARM quantity/inception, and policy/cost/readiness definitions before implementation.
