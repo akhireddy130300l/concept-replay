@@ -21,7 +21,7 @@ No implementation yet. Daily external delivery awaits the user's answer.
 
 ## Product behavior
 
-Show **Research only — virtual Bucks, no brokerage orders** throughout. Dashboard: account equity/cash/positions, model comparisons, daily coverage, ten-session outcomes, fills, costs, drawdowns, readiness reasons. Separate reported historical metrics from measured forward results. Missing models remain visible; a research leader is not approved or guaranteed profitable.
+Show **Research only — virtual Bucks, no brokerage orders**. Display equity/cash, coverage, models, outcomes, costs, drawdowns, and readiness. Separate historical claims from forward measurements; missing models remain visible.
 
 ## Required changes in implementation order
 
