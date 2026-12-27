@@ -18,7 +18,7 @@ No implementation yet. Delivery choice: an unattended external runner automates 
 
 ## Product behavior
 
-Show **Research only — virtual Bucks, no brokerage orders**. Display equity/cash, coverage, models, outcomes, costs, drawdowns, and readiness. Separate historical claims from forward measurements; missing models remain visible.
+Show **Research only — virtual Bucks, no brokerage orders**. Show equity, coverage, outcomes, costs, drawdowns, and readiness. Distinguish historical and forward results.
 
 ## Required changes in implementation order
 
