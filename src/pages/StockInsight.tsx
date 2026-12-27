@@ -277,9 +277,9 @@ const StockInsight = () => {
                 <CardContent className="pt-4 pb-4 flex items-start gap-3">
                   <AlertTriangle className="w-5 h-5 text-amber-600 mt-0.5" />
                   <div>
-                    <div className="font-semibold text-amber-900">Fresh grounded news was unavailable</div>
+                    <div className="font-semibold text-amber-900">Recent source-backed news was unavailable</div>
                     <p className="text-sm text-muted-foreground mt-1">
-                      Try refreshing later. The overview below is general context, not breaking news.
+                      Try refreshing later. No recent news sources were available for this report.
                     </p>
                   </div>
                 </CardContent>
@@ -294,7 +294,7 @@ const StockInsight = () => {
                   <span className="text-muted-foreground font-normal">({ticker})</span>
                 </CardTitle>
                 <div className="text-xs text-muted-foreground">
-                  {cached ? "Cached insight" : "Live"} · generated{" "}
+                  {cached ? "Cached insight" : "Latest fetched insight"} · generated{" "}
                   {insight.generated_at ? new Date(insight.generated_at).toLocaleString() : "just now"}
                 </div>
               </CardHeader>
@@ -521,7 +521,7 @@ function LoadingCard({
 
         {slow === "wait" && (
           <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-            Still working — grounded news searches can take a little longer.
+            Still working — fetching company news and summarizing it can take a little longer.
           </div>
         )}
         {slow === "very" && (

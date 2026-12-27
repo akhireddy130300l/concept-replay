@@ -49,9 +49,14 @@
 
 ## Stock research search repair
 - [x] Reproduce the P search failure; recover Gemini provider errors with clearly labelled Finnhub facts or previously saved insights, preserve account protection, deploy, and verify P/AAPL plus phone layout as a temporary test user
-- [ ] Full Gemini stock-news synthesis waits on provider quota availability; fallback facts and source links are available without pretending to be an AI recommendation
+- [x] Restore Gemini stock-news synthesis using recent Finnhub headlines/summary evidence without Google Search; live ARM synthesis succeeded, with provider-facts fallback retained
 
 ## Split Gemini routing
 - [x] Centralize search/text routing, update all text callers, preserve speech models and safe fallbacks
 - [x] Test routing and deploy all fourteen affected functions; 155 regression tests passed; live standard-text request returned 200
 - [ ] Restore live Google grounding: configured key currently receives 404 for gemini-2.5-flash-lite; requires Google model access
+
+## Finnhub-powered Stock Research Portal
+- [x] Supply validated recent Finnhub headlines and summaries to Gemini 3.5 Flash-Lite without Google Search; preserve exact source links, account protection, provider facts fallback, and skip old-method caches
+- [x] Deploy and verify synthesis, fallback, source validation and portal display; 160 tests passed, live ARM helper synthesis passed, desktop/phone display used the live-generated report as an intercepted response, and deployed signed-out access returned 401; scanner, emails and ML news inputs unchanged
+- [ ] Confirm stock search in the owner account; no owner preview session was available for a fully authenticated end-to-end check

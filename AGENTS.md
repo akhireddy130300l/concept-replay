@@ -20,3 +20,5 @@
 - Email quiz links are encrypted purpose-scoped capabilities; only the service-only atomic recorder awards quiz rewards, and topic insertion awards topic streaks, so browser writes cannot forge progress.
 - New learning-email media links check recipient entitlement at playback rather than exposing long-lived storage URLs; signed links issued before this design expire naturally.
 - Frontend routing remains BrowserRouter with React Router's patched major version, and validation uses Zod's patched major version; preserve the existing route and form behavior.
+
+- Stock Research Portal feeds dated Finnhub headlines/summaries to standard Gemini text and preserves provider identity, quotes and exact source links; method-tag cached reports to avoid reusing incompatible Google-grounded payloads.
