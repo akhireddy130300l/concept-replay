@@ -2,9 +2,9 @@
 
 ## Verdict
 
-**This is sufficient evidence to prepare an exploratory historical experiment, not evidence of trading readiness.** Use a separate price-and-market-regime model in Google Colab. Keep the existing models unchanged and all readiness checks active.
+**Prepare an exploratory price/regime model in Colab; trading readiness is not established.** Keep existing models and safety checks unchanged.
 
-No application code, database records, schedules, or candidates were changed. This review does not authorize model import or automatic paper trading.
+No app code, database records, schedules, or candidates were changed. No model import or trading is authorized.
 
 ## What I could verify
 
@@ -73,13 +73,11 @@ Define stock eligibility, including ADRs/share classes, before ranking. The nine
 
 Preserve flagged records in the audit. Fit verified segments with disclosed exclusions and sensitivity comparisons, not blanket company deletion. Zero-volume bars cannot establish executable fills. Distinguish provider gaps from non-trading sessions; never forward-fill entries/exits or shorten the holding horizon.
 
-### 3. Missing outcomes and survivorship limitations
+### 3. Missing outcomes and survivorship
 
-Keep pending, unresolved exits, missing entries, and interior-gap targets out of supervised fitting, but retain counts/exposure in reports. Recover terminal proceeds only with dated, supported corporate-action evidence; never invent payouts.
+Exclude pending, unresolved-exit, missing-entry, and interior-gap targets from fitting, but preserve counts/exposure. Recover terminal proceeds only from dated corporate-action evidence; never invent payouts. The 667 unresolved exits are about 0.055% of signal rows, but concentration near disappearing securities can bias results. Report sensitivity assumptions separately.
 
-The 667 unresolved exits represent about 0.055% of signal rows, but concentration near disappearing securities matters more than the percentage. Omitting them can omit important losses/events. Report explicit sensitivity assumptions separately, without recording them as verified outcomes.
-
-The audit cannot reproduce top-500 rankings against all excluded candidates because never-selected price histories are absent. Membership arithmetic is not proof of a complete historical investable universe. Dated listing records, identity verification, and missing/delisted coverage remain necessary before removing the point-in-time warning. Adding only famous failures is not a valid repair.
+Never-selected price histories are absent, so top-500 rankings against all excluded candidates cannot be reproduced. Dated listings, identities, and missing/delisted coverage are needed before removing the point-in-time warning. Adding only famous failures is not a valid repair.
 
 ### 4. Adjustments and information timing
 
@@ -91,17 +89,17 @@ Use only information available before the next open. Same-day stock/SPY/VIX clos
 
 Apply membership only in its effective month using prior-month evidence. Disclose the early minimum-40 versus full-63-session lookback. Exclude future membership, coverage ends, target status, later-derived review flags, and exit fields from predictors.
 
-### 5. Freeze the target, splits, and benchmarks
+### 5. Modeling and fair evaluation
 
-Start with past-only momentum, volume, volatility, technical ratios, and SPY/VIX context within verified identity segments. Pre-membership history may support rolling features; prediction eligibility must use the contemporaneous membership, not all symbols ever selected.
+Use past-only momentum, volume, volatility, technical ratios, and SPY/VIX context within verified identity segments. Pre-membership history may support features; prediction eligibility must use contemporaneous membership, not all symbols ever selected.
 
-Recommended primary experiment: rank expected ten-held-session net returns. If classifiers are included, explicitly define a separate binary target, such as positive return after fixed costs; do not reuse the old interim-gain classification. Freeze costs, targets, thresholds, and features before test access.
+Recommend ranking expected ten-held-session net returns. For probability models, freeze a separate binary target such as positive return after fixed costs. Do not reuse the old interim-gain classification. Freeze costs/features/thresholds before test access.
 
-Use expanding walk-forward development folds, distinct probability calibration, and a locked final test. Proposed dates: development through 2023, calibration in 2024, held-out 2025–2026, subject to sufficient eligible rows. Purge earlier rows whose exits are on or after the next region's first signal, with a documented embargo. Fit scaling, imputation, selection, and tuning inside the appropriate training fold only.
+Use expanding walk-forward development folds, distinct calibration, and a locked test. Proposed dates: development through 2023, calibration in 2024, test in 2025–2026, subject to sufficient eligible rows. Purge earlier rows with exits on or after the next region's first signal; document an embargo and keep all symbols on each signal date together. Fit preprocessing/tuning only in training folds.
 
-Report classifier ROC/PR-AUC, Brier/calibration scores, daily top-k returns, costs, turnover, drawdowns, and year/regime performance. Overlapping labels and same-date stocks are correlated: 1.2 million rows are not independent trades. Use time-block uncertainty estimates covering at least the horizon and a non-overlapping robustness check.
+Report ROC/PR-AUC, Brier/calibration, daily top-k returns, costs, turnover, drawdowns, and year/regime performance. Correlated ten-session labels are not independent trades: use time-block uncertainty estimates covering at least the horizon and non-overlapping robustness checks.
 
-Use price/momentum and investable SPY/cash baselines under identical target, universe, dates, costs, and funding rules. These files cannot faithfully recreate the legacy news/rule baseline; label substitutes honestly rather than claiming the legacy baseline gate passed.
+Compare price/momentum and SPY/cash baselines using identical targets, dates, universe, costs, and funding. Missing historical news/rule inputs prevent faithful legacy-baseline reproduction; do not record a substitute as passing that gate.
 
 ### 6. Affordable Colab experiment
 
@@ -111,14 +109,14 @@ Use compact working files, explicit types, bounded workers, checkpoints, fixed s
 
 Return the executed notebook/script, manifests, exclusions, split dates, held-out predictions, year/regime metrics, cost sensitivity, fitted preprocessing/calibrator, and artifact checksums. Include no credentials. Review artifact provenance before loading executable models; arbitrary pickles are unsafe.
 
-## Readiness remains separate
+## Readiness and later paper trading
 
-The current foundation policy requires three usable walk-forward folds, ROC-AUC ≥0.55 in walk-forward and held-out tests, independent calibration, held-out calibration error ≤0.10, economic return above its threshold and rule baseline, and a verified point-in-time universe. The trainer explicitly carries the survivorship warning. Dataset size does not waive these checks.
+Current gates require three usable walk-forward folds, ROC-AUC ≥0.55 in walk-forward and held-out tests, independent calibration, held-out calibration error ≤0.10, economic return above its threshold and rule baseline, and a verified point-in-time universe. The trainer explicitly carries the survivorship warning. None is waived.
 
-Exploratory training can proceed after fitting prerequisites are documented while historical coverage remains imperfect; promotion stays blocked. We do not need every algorithm to pass, and no amount of data guarantees that any algorithm will pass.
+Exploratory training can proceed once fitting prerequisites are documented while coverage remains imperfect; promotion stays blocked. Not every algorithm needs to pass, and additional data guarantees no model's success.
 
-Later portfolio replay also needs cash conservation, actual execution costs, existing ARM holdings with zero added cash, no same-day buy/sell, and no reuse of proceeds across overlapping positions. Ten-session return labels cannot prove stop/target behavior or intraday fill order. Daily bars require a conservative ambiguity policy; gaps cannot fill at unreachable stop prices.
+Later portfolio replay separately needs cash conservation, actual costs, existing ARM holdings with zero added cash, no same-day buy/sell, and no reuse of proceeds across overlapping positions. Return labels alone cannot prove stop/target behavior: daily bars need conservative ambiguity handling, and gaps cannot fill at unreachable stop prices.
 
-## Recommended next handoff
+## Next handoff
 
-Prepare a **Colab data-preparation and evaluation specification**, not a live model import. First obtain the full files and collection/adjustment scripts; settle identity, eligibility, availability, target, and split contracts. Build the external experiment only after implementation is authorized.
+Prepare a Colab data-preparation/evaluation specification, not a live import. Obtain full files and adjustment/collection scripts, settle the contracts above, then implement the external experiment only when authorized.
