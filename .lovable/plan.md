@@ -91,9 +91,7 @@ Existing readiness checks stay unchanged; survivorship/identity warnings remain.
 
 ### 6. Validate before inception
 
-Test early/late/conflicting receipts, every-family coverage, exact trading-session dates, units/adjustments, gaps/zero volume, retry idempotency, owner isolation, zero cash, funded trade ordering, same-day sale rejection, costs, benchmarks, drawdowns, and unknown readiness.
-
-Verify Bucks writes leave existing candidate IDs/statuses, predictions, promotion paths, and schedules unchanged. Exercise unauthorized access and the research dashboard. No executable imports, broker calls, or promotion paths may exist.
+Test receipt timing/conflicts, coverage, sessions, units, adjustments, data gaps, retries, owner isolation, zero-cash funding, no same-day exits, costs, benchmarks, drawdowns, and unknown readiness. Verify existing models and schedules remain unchanged. Exercise unauthorized access and dashboard behavior; prohibit imports, broker calls, and promotion paths.
 
 ## Technical details: isolated storage
 
