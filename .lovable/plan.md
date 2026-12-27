@@ -8,7 +8,7 @@ No app code, database records, schedules, or candidates were changed. No model i
 
 ## What I could verify
 
-I read all files in `SwingAudit.zip` and recomputed the available summary totals. The package contains summaries and two ten-row samples, **not the full training dataset**.
+I read all audit files and recomputed summary totals. It contains summaries and two ten-row samples, **not full training data**.
 
 | Finding | Assessment |
 |---|---|
@@ -20,7 +20,7 @@ I read all files in `SwingAudit.zip` and recomputed the available summary totals
 | Other target statuses | Reproduced: 5,000 pending, 667 unresolved exits, 80 missing entries, 62 interior gaps; 1,222,559 signal rows overall. |
 | 63 flagged symbols | Reproduced: 44,945 completed labels, about 3.69% of completed labels. Overlapping flags: 28 identity checks, 46 long breaks, nine instrument candidates. |
 
-The last observed market date is **December 24, 2026**, despite a requested end date of December 25; that alone is not evidence of a missing session.
+Last market observation: **December 24, 2026**; the December 25 request end does not alone indicate missing data.
 
 Other audit findings: 24,142 zero-volume price rows, including 217 in-universe rows; 13 member-months without positive-volume bars; 34 extra VIX dates outside the 2,509 SPY sessions.
 
@@ -45,17 +45,17 @@ Entry day is held session one. Historical `0.05` means 5%; the existing return r
 
 ### Features, evaluation, and units
 
-The current trainer expects price/technical inputs plus news, analyst, company, and sector information absent from this dataset. Use a separate price/regime contract; do not fill missing history with zeros or current values.
+The trainer expects price/technical inputs plus absent news, analyst, company, and sector history. Use a new price/regime contract, not zero-filled or current non-price information.
 
-The trainer separates chronological training, selection, calibration, and test regions, uses shared walk-forward folds, and fits preprocessing on training data. Its fixed calendar-day purge needs exact exit-date overlap checks for this track.
+It already separates chronological training, selection, calibration, and test with shared walk-forward folds and training-only preprocessing. Replace fixed calendar purging in the external track with exact exit-date overlap checks.
 
-Current round-trip friction is **0.15 percentage points = 0.0015 as a fraction**. Its EV readiness threshold is **0.01 percentage points = 0.0001**. These are conversions, not proposed new thresholds. Historical evaluation needs explicitly versioned units and benchmarks.
+Current friction **0.15 percentage points = 0.0015 fraction**; EV threshold **0.01 percentage points = 0.0001 fraction**. These are conversions, not proposed thresholds. Version historical units and benchmarks explicitly.
 
-### Important model-isolation blocker
+### Model-isolation blocker
 
-I found that `register_model` retires older candidates by **algorithm**, without scoping retirement to model identity, dataset version, or target. The previous-model lookup also lacks dataset/horizon filtering.
+`register_model` retires older candidates by **algorithm**, not dataset/target/model identity; previous-model lookup also lacks dataset/horizon filtering. Different versions or names alone therefore do **not** protect existing candidates.
 
-Therefore **different dataset versions or names alone do not protect existing candidates**. Keep Colab outputs offline. Before a later import, replacement, previous-model selection, predictions, scoring, and performance views must be scoped to the correct track/target and tested to preserve existing IDs/statuses. No registry change is proposed now.
+Keep Colab artifacts offline. Before future import, scope replacement, lookup, predictions, scoring, and displays to the correct track/target and test preservation of existing IDs/statuses. No registry change now.
 
 ## Requirements before fitting external models
 
@@ -63,7 +63,7 @@ Therefore **different dataset versions or names alone do not protect existing ca
 
 Colab needs the full prices, labels, membership, SPY/raw and adjusted SPY, VIX, assets, settings, and collection/audit scripts. Include checksums, extraction timestamp, adjustment settings, schemas, trading calendar, and deterministic universe ranking/tie rules. Samples cannot validate full joins/features.
 
-Keep raw files immutable and log exclusions. Independently version dataset, target, features, experiment, and evaluation policy. Suggested target: `next_open_to_held_session_10_close_v1`, with `return_unit=fraction`. Existing versions remain untouched.
+Keep immutable raw files/exclusion logs. Version dataset, target, features, experiment, and policy separately. Suggested target: `next_open_to_held_session_10_close_v1`; `return_unit=fraction`. Existing versions stay untouched.
 
 ### 2. Identity, instruments, and executable bars
 
