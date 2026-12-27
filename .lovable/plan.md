@@ -20,7 +20,7 @@ No implementation yet. Delivery choice: an unattended external runner automates 
 
 Show **Research only — virtual Bucks, no brokerage orders**. Show equity, coverage, outcomes, costs, drawdowns, and readiness. Distinguish historical and forward results.
 
-## Required changes in implementation order
+## Implementation order
 
 ### 1. Metadata-only model registry
 
