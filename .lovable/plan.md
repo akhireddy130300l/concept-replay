@@ -4,9 +4,9 @@
 
 Build a separate research workspace that records external historical models' predictions before entry, measures subsequent ten-session outcomes, and compares virtual portfolios. It must never place real orders, import executable historical models, promote models, or alter existing models/candidates/safety checks.
 
-The user reports that external training and simulations are complete. The attached ZIP remains an audit package, not training results or models; no performance/readiness claims can be independently confirmed from it. Obtain version manifests and result summaries later, without importing historical prediction rows into the forward record.
+External training/simulations are reported complete, but the attached ZIP is an audit, not model results. Request manifests/summaries later; do not claim readiness or import historical forecasts.
 
-No implementation is authorized by this plan. The daily external delivery method is awaiting the user's answer.
+No implementation yet. Daily external delivery awaits the user's answer.
 
 ## Existing architecture reviewed
 
@@ -21,9 +21,7 @@ No implementation is authorized by this plan. The daily external delivery method
 
 ## Product behavior
 
-A permanent banner states: **Research only — virtual Bucks, no brokerage orders.** Screens show account equity, cash, ARM/other positions, model comparison, daily prediction coverage, pending/matured outcomes, simulated fills, costs, drawdowns, and readiness reasons.
-
-Historical reported metrics and prospective measurements must be visually distinct. “Best observed research result” is not “approved”, “production”, or guaranteed profit. A failed/missing model stays visible instead of silently disappearing.
+Show **Research only — virtual Bucks, no brokerage orders** throughout. Dashboard: account equity/cash/positions, model comparisons, daily coverage, ten-session outcomes, fills, costs, drawdowns, readiness reasons. Separate reported historical metrics from measured forward results. Missing models remain visible; a research leader is not approved or guaranteed profitable.
 
 ## Required changes in implementation order
 
@@ -94,27 +92,29 @@ Version an assessment of external evidence, contract alignment, timely coverage,
 
 Existing readiness checks stay unchanged; survivorship/identity warnings remain. Passing research checks cannot promote models or enable trading. No promotion controls or hidden transitions.
 
-### 6. Validate isolation and safety before starting
+### 6. Validate before inception
 
-Tests must exercise immutable early receipts, rejected late/conflicting submissions, all-family coverage, calendar holidays/early closes, exact ten-held-session indexing, decimal/percentage conversion, adjustment consistency, missing/zero-volume data, duplicate scoring, owner separation, zero initial cash, funded trade ordering, no same-day lot exit, cost conservation, benchmark fairness, drawdown, and unknown readiness.
+Test early/late/conflicting receipts, every-family coverage, exact trading-session dates, units/adjustments, gaps/zero volume, retry idempotency, owner isolation, zero cash, funded trade ordering, same-day sale rejection, costs, benchmarks, drawdowns, and unknown readiness.
 
-Verify existing registry/candidate statuses, prediction counts, promotion behavior, and schedules are unchanged by Bucks registration/submission/scoring. Confirm signed-out and cross-owner access fail, no executable artifacts are accepted, and no brokerage/promotion paths exist. Check the Bucks screen as both entitled and unauthorized users.
+Verify Bucks writes leave existing candidate IDs/statuses, predictions, promotion paths, and schedules unchanged. Exercise unauthorized access and the research dashboard. No executable imports, broker calls, or promotion paths may exist.
 
-## Technical details: new isolated storage
+## Technical details: isolated storage
 
-All new tables belong in `public` with a `bucks_` prefix. Do not rename or extend existing model/portfolio tables for this work.
+Create new `public.bucks_` tables; do not modify existing model/portfolio tables:
 
-- `bucks_model_versions`: owner-scoped immutable metadata and external version contracts.
-- `bucks_experiments`: cohort, universe/target/cost/policy definitions and inception snapshot.
-- `bucks_daily_runs`: model/date batches, hashes, receipt/deadline, completeness/failure status.
-- `bucks_predictions`: per-version/security/session committed outputs and features provenance.
-- `bucks_market_evidence`: reusable dated price/action evidence with revisions; no owner-private content.
-- `bucks_outcomes`: append-only scored evidence/results per prediction and method revision.
-- `bucks_accounts`: model/benchmark identity, initial ARM snapshot and policy.
-- `bucks_ledger`: internal intents, fills, per-lot/cash effects, costs, and rejection reasons.
-- `bucks_equity_snapshots`: account/session equity, cash, exposure, drawdown, evidence status.
+| Table | Purpose |
+|---|---|
+| model_versions | Owner-scoped immutable external metadata/contracts, no executable artifacts |
+| experiments | Cohort, frozen universe/target/cost/policy, inception |
+| daily_runs | Model/date batch hashes, receipt/deadline, completeness/failures |
+| predictions | Committed security/session outputs and provenance |
+| market_evidence | Reusable dated prices/actions and revisions; no owner-private content |
+| outcomes | Append-only scoring/evidence revisions |
+| accounts | Model/benchmark accounts and initial ARM snapshot |
+| ledger | Internal intents/fills, lot/cash effects, costs/rejections |
+| equity_snapshots | Account/session equity, cash, exposure, drawdown, evidence status |
 
-Enforce owner-and-entitlement reads, validated server-only ledger/prediction writes, foreign-key/owner/session indexes, and immutable receipts. Use migrations only during approved implementation. Keep secrets in secure settings, never browser code. Store market sessions consistently and display timestamps in the user's local timezone. Archive experiments/models with soft deletion; never delete research evidence to improve reported results.
+Every name above receives the `bucks_` prefix. Use owner-plus-entitlement reads, validated server-only financial/prediction writes, indexes for owners/FKs/sessions, immutable receipts, and secure credentials. Display timestamps locally. Archive rather than delete evidence. Migrations, new functions, and a `/bucks` page wait for implementation approval.
 
 ## Inputs before implementation
 
