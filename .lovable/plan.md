@@ -2,7 +2,7 @@
 
 ## Scope and approval
 
-Implement after approval: an unattended external prediction runner, all 11 trained strategies, automated virtual buying/selling, real market evidence, ten-session forward grading, performance tracking, a glossy progress gauge, and achievement reports. No daily Colab.
+After approval: unattended runner, 11 strategies, automatic virtual trades, real data, ten-session forward grading, performance, glossy gauge and achievement reports. No daily Colab.
 
 Virtual money only; no brokerage, real orders, promotion, paid infrastructure or publishing. Preserve existing models, holdings, training, emails, portal and gates. Research is not readiness; historical forecasts never count as forward.
 
