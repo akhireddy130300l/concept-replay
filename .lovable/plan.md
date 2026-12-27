@@ -1,120 +1,121 @@
-# Historical audit review: requirements before Colab training
+# Bucks: isolated research-only forward testing
 
-## Verdict
+## Purpose and boundaries
 
-**Prepare an exploratory price/regime model in Colab; trading readiness is not established.** Keep existing models and safety checks unchanged.
+Record external predictions before entry, grade ten-session outcomes, and compare virtual portfolios. No real orders, executable imports, promotion, or changes to existing models/candidates/safety checks.
 
-No app/data/candidate changes, imports, or trading.
+External training/simulations are reported complete, but the attached ZIP is an audit, not model results. Request manifests/summaries later; do not claim readiness or import historical forecasts.
 
-## What I could verify
+No implementation yet. Daily external delivery awaits the user's answer.
 
-I read all audit files and recomputed summary totals. It contains summaries and two ten-row samples, **not full training data**.
+## Existing architecture reviewed
 
-| Finding | Assessment |
-|---|---|
-| 7,729 candidates; 7,308 with history | Reproduced from coverage: 370 invalid-symbol rejections and 51 other candidates without usable history. |
-| 1,133 final symbols; 2,434,664 prices | Reported by the supplied audit; full prices are absent, so I cannot independently rerun this check. |
-| 1,216,750 completed returns | Reproduced from yearly and ticker summaries. The reported zero mismatches verify arithmetic, not independent market-price accuracy. |
-| 117 months of 500 members | Reproduced: April 2017–December 2026. Price/context history starts in January; eligible monthly signals do not. |
-| Zero duplicates; complete SPY/VIX alignment | Reported by the audit; full price/context files are needed to independently reproduce these checks. |
-| Other target statuses | Reproduced: 5,000 pending, 667 unresolved exits, 80 missing entries, 62 interior gaps; 1,222,559 signal rows overall. |
-| 63 flagged symbols | Reproduced: 44,945 completed labels, about 3.69% of completed labels. Overlapping flags: 28 identity checks, 46 long breaks, nine instrument candidates. |
+- Add Bucks within existing React Router/layouts, not a new application stack.
+- Read owner-scoped `portfolio_positions` only to propose an ARM inception snapshot; never write simulated positions back.
+- Existing `model_versions` registration retires candidates by algorithm without dataset/target scoping; its previous-model lookup is broad. Use a new registry.
+- Existing `score-prediction-outcomes` has legacy close-based scoring and automatic promotion. Bucks needs a separate scorer with no promotion path.
+- Inspected backtest tables are empty, not owner-account ledgers, and default to 100,000 initial cash. Do not repurpose them.
+- Current prediction/backtest reads are entitlement-based; Bucks needs owner isolation plus entitlement.
+- Yahoo chart parsing lacks opening prices/adjustment factors and filters missing bars. It cannot implement the new labels unchanged.
+- Leave current GitHub training workflow, stock emails, portal, and safety checks untouched.
 
-Last market observation: **December 24, 2026**; the December 25 request end does not alone indicate missing data.
+## Product behavior
 
-Audit also reports 24,142 zero-volume bars (217 in-universe), 13 member-months without positive-volume bars, and 34 extra VIX dates outside 2,509 SPY sessions.
+Show **Research only — virtual Bucks, no brokerage orders**. Display equity/cash, coverage, models, outcomes, costs, drawdowns, and readiness. Separate historical claims from forward measurements; missing models remain visible.
 
-## Comparison with the current ML architecture
+## Required changes in implementation order
 
-### The targets are not interchangeable
+### 1. Metadata-only model registry
 
-Current scoring is prediction-close to close ten subsequent sessions later, in percentage points. Positive means final return >2 percentage points **or** interim gain ≥3 percentage points; training maps positive to 1, negative/flat to 0. An older helper also checks target/stop flags.
+Record every external model family/version, dataset/feature/target versions, feature order, output type, external artifact digest/reference, training cutoff, calibration definition, reported historical metrics, and audit limitations. No executable models or historical prediction rows enter the app. New versions start new cohorts; never replace previous records or select versions using future results. Identify ensembles separately.
 
-The historical audit instead defines:
+Preserve the historical contract:
 
 ```text
-signal after session D
-entry = next session open × (entry-day adjusted close / entry-day close)
-exit = adjusted close on held session 10
-return_10d = exit / adjusted_entry - 1
+signal from completed session D
+entry = next session open; entry day is held session 1
+exit = held session 10 adjusted close
+return = adjusted exit / consistently adjusted entry - 1
+unit = fraction; 0.05 displays as 5%
 ```
 
-Entry day is held session one. Historical `0.05` means 5%; the existing return representation would be `5.0`.
+Do not reuse legacy close-based percentage-point targets. Distinguish classifier probabilities, ranking scores, and expected returns.
 
-**Multiplying by 100 fixes units, not the different entry timing or classification.** Never place these historical labels in existing outcome fields or claim directly comparable classifier accuracy.
+### 2. Commit external daily predictions before entry
 
-### Features, evaluation, and units
+Models stay external. Await the user's delivery choice: user-run Colab, a separate unattended runner, or their existing daily process. Missing daily runs stay missing; Cloud cannot create model predictions without an external producer.
 
-The trainer expects price/technical inputs plus absent news, analyst, company, and sector history. Use a new price/regime contract, not zero-filled or current non-price information.
+Receive model/version, signal date, frozen universe, feature snapshot/digest and availability cutoff, output type/units, and all eligible predictions or explicit failures. Track every family's coverage, not only top picks.
 
-It already separates chronological training, selection, calibration, and test with shared walk-forward folds and training-only preprocessing. Replace fixed calendar purging in the external track with exact exit-date overlap checks.
+Bind owner to the authenticated principal and server-stamp receipt. Use a versioned deadline before next regular open; proposed buffer: 15 minutes. Validate dates, securities, versions, finite scores, targets, and units. Client timestamps never prove timeliness.
 
-Current friction **0.15 percentage points = 0.0015 fraction**; EV threshold **0.01 percentage points = 0.0001 fraction**. These are conversions, not proposed thresholds. Version historical units and benchmarks explicitly.
+Finalize each model/date batch atomically, including chunk completeness. Identical retries are idempotent; conflicts cannot replace it. Late batches remain visible but cannot create eligible forward grades/fills. Never backfill missed forecasts. Receipt proves commitment time, not external inference integrity; show that limitation.
 
-### Model-isolation blocker
+Use dedicated scoped machine credentials/signatures and replay protection, not existing ML credentials. No private holdings go externally without approval.
 
-`register_model` retires older candidates by **algorithm**, not dataset/target/model identity; previous-model lookup also lacks dataset/horizon filtering. Different versions or names alone therefore do **not** protect existing candidates.
+### 3. Separate evidence and ten-session scoring
 
-Keep Colab artifacts offline. Before future import, scope replacement, lookup, predictions, scoring, and displays to the correct track/target and test preservation of existing IDs/statuses. No registry change now.
+Use exchange sessions, holidays, early closes, and daylight-saving time. Freeze entry/exit session IDs on acceptance; never count elapsed days or compress missing bars.
 
-## Requirements before fitting external models
+Retain raw opens/closes, adjustment factors, volume, currency, provider/session/retrieval times, and actions. Confirm compatibility with training; never silently substitute raw closes. Fetch each security/session once.
 
-### 1. Reproducible inputs and independent versions
+Zero-volume bars, gaps, identity questions, or terminal events remain unavailable/unresolved, not invented fills. Provider corrections append evidence revisions without changing committed forecasts.
 
-Colab needs the full prices, labels, membership, SPY/raw and adjusted SPY, VIX, assets, settings, and collection/audit scripts. Include checksums, extraction timestamp, adjustment settings, schemas, trading calendar, and deterministic universe ranking/tie rules. Samples cannot validate full joins/features.
+Grade after the actual tenth held session closes with valid evidence. Separate pending, late, missing entry, interior gap, unresolved exit, and scored. Store gross fraction returns, cost-adjusted results, entry/exit evidence, scoring time, and method version. Forecast grading is independent of account affordability.
 
-Keep immutable raw files/exclusion logs. Version dataset, target, features, experiment, and policy separately. Suggested target: `next_open_to_held_session_10_close_v1`; `return_unit=fraction`. Existing versions stay untouched.
+Use bounded idempotent workers, locks, pagination, and checkpoints. Add one daily orchestration schedule after regular close and bounded retries only while work is outstanding, accommodating early closes/data finalization. No intraday polling or changes to existing schedules.
 
-### 2. Identity, instruments, and executable bars
+### 4. ARM-funded simulation and fair benchmarks
 
-Use dated security/issuer mappings; separate reused ticker histories and reset rolling windows across unverified identity changes. Long gaps alone do not prove reuse.
+Initialize with user-confirmed current ARM shares and **zero cash**, valued using fresh inception evidence, not old screenshots. Cost basis is context, not starting equity.
 
-Define stock eligibility, including ADRs/share classes, before ranking. The nine flagged instruments are DWT, FNGU, FXE, GLD, GLDM, PHYS, PSLV, QQQ, and UWT; the heuristic is not exhaustive certification.
+Each model/benchmark gets an isolated comparison account with identical ARM/zero cash, not added funds in a combined account. No borrowing, leverage, shorts, deposits, negative cash, or proceeds reuse.
 
-Preserve flagged records in the audit. Fit verified segments with disclosed exclusions and sensitivity comparisons, not blanket company deletion. Zero-volume bars cannot establish executable fills. Distinguish provider gaps from non-trading sessions; never forward-fill entries/exits or shorten the holding horizon.
+Freeze identical allocation/rebalance/cost rules. Initial ARM is a seasoned holding, not a new purchase on inception. Precommitted sales can fund purchases: execute sale, deduct costs, then buy only from available proceeds under an explicit settlement assumption. Never anticipate future sale proceeds.
 
-### 3. Missing outcomes and survivorship
+A lot bought on session T cannot be sold on T, including emergency exits. Carry blocked exits to the next eligible session and disclose gap risk. Use decimal accounting/per-lot entry sessions; intents are internal simulations, never brokerage orders.
 
-Exclude pending, unresolved-exit, missing-entry, and interior-gap targets from fitting, but preserve counts/exposure. Recover terminal proceeds only from dated corporate-action evidence; never invent payouts. The 667 unresolved exits are about 0.055% of signal rows, but concentration near disappearing securities can bias results. Report sensitivity assumptions separately.
+Benchmarks:
+- **Hold ARM:** keep inception shares with corporate-action accounting.
+- **SPY:** precommit first eligible ARM sale and SPY purchase from net proceeds; include conversion costs/cash residue.
+- **Momentum:** frozen past-only price ranking, same universe, funding, costs, and trade eligibility.
 
-Never-selected price histories are absent, so top-500 rankings against all excluded candidates cannot be reproduced. Dated listings, identities, and missing/delisted coverage are needed before removing the point-in-time warning. Adding only famous failures is not a valid repair.
+Keep ten-session prediction grades separate from portfolio exits. Proposed first portfolio policy: scheduled next-open entries and tenth-held-session close exits with fixed cash/size rules. Later stop/target policies need separate versions; terminal returns cannot prove stop performance. Missing fills block dependent trades, not forecast records.
 
-### 4. Adjustments and information timing
+### 5. Performance and research readiness
 
-Confirm split/dividend adjustments; sample-check actions and market prices independently where feasible. Scaled opening prices are a return convention, not literal cash fills. Future accounting must handle shares/actions without double-counting dividends.
+Show all model versions' on-time/missing coverage, forecasts, matured/unresolved counts, gross/net returns, top-k quality, and calibration only for defined probability targets. Show account equity, realized/unrealized P/L, cash, exposure, turnover, costs, and peak-to-trough drawdown.
 
-Prefer historical returns/ratios over retrospectively adjusted absolute levels. Validate consistent OHLC/volume adjustments and dollar-volume ranks.
+Compare ARM/SPY/momentum on identical dates with cost sensitivity. Separate overlapping prediction averages from funded compounded returns. Use time-block uncertainty and minimum distinct matured dates, not just correlated row counts.
 
-Use only information available before the next open. Same-day stock/SPY/VIX closes require an after-close cutoff and availability assumption; otherwise lag them. Alignment alone does not prove timely availability; never fill context from future observations.
+Version an assessment of external evidence, contract alignment, timely coverage, identity/data quality, prospective history, calibration where applicable, benchmark-relative net returns, drawdowns, and cost robustness. Freeze thresholds before outcomes; unsupported checks stay pending/unknown. Historical results never substitute for forward observations.
 
-Apply membership only in its effective month using prior-month evidence. Disclose the early minimum-40 versus full-63-session lookback. Exclude future membership, coverage ends, target status, later-derived review flags, and exit fields from predictors.
+Existing readiness checks stay unchanged; survivorship/identity warnings remain. Passing research checks cannot promote models or enable trading. No promotion controls or hidden transitions.
 
-### 5. Modeling and fair evaluation
+### 6. Validate before inception
 
-Use past-only momentum, volume, volatility, technical ratios, and SPY/VIX context within verified identity segments. Pre-membership history may support features; prediction eligibility must use contemporaneous membership, not all symbols ever selected.
+Test early/late/conflicting receipts, every-family coverage, exact trading-session dates, units/adjustments, gaps/zero volume, retry idempotency, owner isolation, zero cash, funded trade ordering, same-day sale rejection, costs, benchmarks, drawdowns, and unknown readiness.
 
-Recommend ranking expected ten-held-session net returns. For probability models, freeze a separate binary target such as positive return after fixed costs. Do not reuse the old interim-gain classification. Freeze costs/features/thresholds before test access.
+Verify Bucks writes leave existing candidate IDs/statuses, predictions, promotion paths, and schedules unchanged. Exercise unauthorized access and the research dashboard. No executable imports, broker calls, or promotion paths may exist.
 
-Use expanding walk-forward development folds, distinct calibration, and a locked test. Proposed dates: development through 2023, calibration in 2024, test in 2025–2026, subject to sufficient eligible rows. Purge earlier rows with exits on or after the next region's first signal; document an embargo and keep all symbols on each signal date together. Fit preprocessing/tuning only in training folds.
+## Technical details: isolated storage
 
-Report ROC/PR-AUC, Brier/calibration, daily top-k returns, costs, turnover, drawdowns, and year/regime performance. Correlated ten-session labels are not independent trades: use time-block uncertainty estimates covering at least the horizon and non-overlapping robustness checks.
+Create new `public.bucks_` tables; do not modify existing model/portfolio tables:
 
-Compare price/momentum and SPY/cash baselines using identical targets, dates, universe, costs, and funding. Missing historical news/rule inputs prevent faithful legacy-baseline reproduction; do not record a substitute as passing that gate.
+| Table | Purpose |
+|---|---|
+| model_versions | Owner-scoped immutable external metadata/contracts, no executable artifacts |
+| experiments | Cohort, frozen universe/target/cost/policy, inception |
+| daily_runs | Model/date batch hashes, receipt/deadline, completeness/failures |
+| predictions | Committed security/session outputs and provenance |
+| market_evidence | Reusable dated prices/actions and revisions; no owner-private content |
+| outcomes | Append-only scoring/evidence revisions |
+| accounts | Model/benchmark accounts and initial ARM snapshot |
+| ledger | Internal intents/fills, lot/cash effects, costs/rejections |
+| equity_snapshots | Account/session equity, cash, exposure, drawdown, evidence status |
 
-### 6. Affordable Colab run and handoff
+Every name above receives the `bucks_` prefix. Use owner-plus-entitlement reads, validated server-only financial/prediction writes, indexes for owners/FKs/sessions, immutable receipts, and secure credentials. Display timestamps locally. Archive rather than delete evidence. Migrations, new functions, and a `/bucks` page wait for implementation approval.
 
-Validate first, smoke-test chronologically, then try regularized linear models and small LightGBM. Avoid expensive ten-model searches. Use compact types/files, bounded workers, checkpoints, fixed seeds, and pinned versions; preserve all regimes and never tune on test results.
+## Inputs before implementation
 
-Return notebook/script, manifests, exclusions, splits, held-out predictions, year/regime metrics, cost sensitivity, preprocessing/calibrator, and checksums. Include no credentials; verify provenance before loading executable artifacts.
-
-## Readiness and later paper trading
-
-Current gates require three usable walk-forward folds, ROC-AUC ≥0.55 in walk-forward and held-out tests, independent calibration, held-out calibration error ≤0.10, economic return above its threshold and rule baseline, and a verified point-in-time universe. The trainer explicitly carries the survivorship warning. None is waived.
-
-After documenting prerequisites, exploratory fitting can proceed; promotion stays blocked. Not all algorithms must pass; none is guaranteed to succeed.
-
-Later portfolio replay separately needs cash conservation, actual costs, existing ARM holdings with zero added cash, no same-day buy/sell, and no reuse of proceeds across overlapping positions. Return labels alone cannot prove stop/target behavior: daily bars need conservative ambiguity handling, and gaps cannot fill at unreachable stop prices.
-
-## Next handoff
-
-Obtain full files/scripts, freeze these contracts, then prepare the Colab specification. No implementation yet.
+Confirm delivery, all-family manifests/output schemas, feature/universe/adjustment contracts, provider availability, ARM quantity/inception, and policy/cost/readiness definitions before implementation.
