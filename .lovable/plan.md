@@ -4,7 +4,7 @@
 
 Record external predictions before entry, grade ten-session outcomes, and compare virtual portfolios. No real orders, executable imports, promotion, or changes to existing models/candidates/safety checks.
 
-External training/simulations are reported complete, but the attached ZIP is an audit, not model results. Request manifests/summaries later; do not claim readiness or import historical forecasts.
+External training/simulations are user-reported complete; obtain manifests and results before assessing readiness. Never import historical forecasts.
 
 No implementation yet. Delivery choice: an unattended external runner automates daily predictions, paper simulation, and forward testing together. Full build instructions will follow; this plan does not authorize implementation.
 
@@ -99,19 +99,9 @@ Verify Bucks writes leave existing candidate IDs/statuses, predictions, promotio
 
 Create new `public.bucks_` tables; do not modify existing model/portfolio tables:
 
-| Table | Purpose |
-|---|---|
-| model_versions | Owner-scoped immutable external metadata/contracts, no executable artifacts |
-| experiments | Cohort, frozen universe/target/cost/policy, inception |
-| daily_runs | Model/date batch hashes, receipt/deadline, completeness/failures |
-| predictions | Committed security/session outputs and provenance |
-| market_evidence | Reusable dated prices/actions and revisions; no owner-private content |
-| outcomes | Append-only scoring/evidence revisions |
-| accounts | Model/benchmark accounts and initial ARM snapshot |
-| ledger | Internal intents/fills, lot/cash effects, costs/rejections |
-| equity_snapshots | Account/session equity, cash, exposure, drawdown, evidence status |
+Isolate model metadata, experiments, daily receipts, predictions, market evidence, outcome revisions, accounts, ledger entries, and equity snapshots. Each needs its own `bucks_` table; market evidence contains no owner-private content.
 
-Every name above receives the `bucks_` prefix. Use owner-plus-entitlement reads, validated server-only financial/prediction writes, indexes for owners/FKs/sessions, immutable receipts, and secure credentials. Display timestamps locally. Archive rather than delete evidence. Migrations, new functions, and a `/bucks` page wait for implementation approval.
+Use owner-plus-entitlement reads, validated server-only financial/prediction writes, indexes for owners/FKs/sessions, immutable receipts, and secure credentials. Display timestamps locally. Archive rather than delete evidence. Migrations, new functions, and a `/bucks` page wait for implementation approval.
 
 ## Inputs before implementation
 
