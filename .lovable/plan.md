@@ -2,13 +2,13 @@
 
 ## Scope and approval
 
-Implement after approval: an unattended external prediction runner, all 11 trained strategies, automated virtual buying/selling, real market evidence, ten-session forward grading, performance tracking, a glossy progress gauge, and achievement reports. No daily Colab operation.
+Implement after approval: an unattended external prediction runner, all 11 trained strategies, automated virtual buying/selling, real market evidence, ten-session forward grading, performance tracking, a glossy progress gauge, and achievement reports. No daily Colab.
 
 Virtual money only; no brokerage, real orders, promotion, paid infrastructure or publishing. Preserve existing models, holdings, training, emails, portal and gates. Research is not readiness; historical forecasts never count as forward.
 
 Use BucksHandoff.md policy/contracts/hashes. SwingResults.zip remains uninspected; verify artifacts, dependencies, data and runner access before activation.
 
-## Architecture and isolation
+## Isolation
 
 Add separate registry, intake, scorer, ledger, `/bucks` page, and Python workflow within existing BrowserRouter. Existing model control/scoring can archive or promote models; never invoke those paths. Recheck schema, access, and schedules first.
 
@@ -64,7 +64,7 @@ Split original capital once into 11 equal fractional allocations with decimal re
 - Friction: 0.00075 per side on raw cash fills; explicit corporate actions. Keep adjusted prediction labels separate from cash accounting.
 - Precommit intents before execution sessions; record later only from observed prices. Gaps/zero volume block fills; uncertain executions stay unresolved. Never retroactively choose trades or spend anticipated proceeds.
 
-Fixed ten-session exits supersede earlier proposed stops/circuit breakers. Later policy changes require new prospective versions. Goals cannot modify risk; losses/gaps remain possible.
+Ten-session exits replace earlier stop/circuit-breaker proposals. Version future changes; goals never alter risk. Losses/gaps remain possible.
 
 ## 5. Daily automation and independent grading
 
@@ -76,7 +76,7 @@ Freeze session IDs; gaps never compress ten held sessions. Preserve pending/late
 
 ## 6. Benchmarks, performance, and readiness
 
-Independent comparison accounts each seed identical ARM/zero cash: individual models, holding ARM with actions, converted SPY after observed sale/settlement, and top-three 20-session momentum under matching universe/cost/funding/timing rules. Exclude them from gauge equity.
+Comparison accounts: identical ARM/zero-cash model accounts, hold ARM, settled conversion to SPY, and top-three 20-session momentum. Match costs/funding/timing; exclude from gauge.
 
 Show coverage, grades/gaps, gross/net profit, exposure, turnover, costs, drawdown and benchmarks. Separate overlapping means from funded returns. Include 30bp/50bp sensitivity, calibration, Ridge errors and time-block uncertainty.
 
@@ -90,7 +90,7 @@ Level 1 targets 1,000 Bucks (virtual points). First complete verified close >=1,
 
 Reconcile equity change to legacy ARM, conversion costs, and model realized/unrealized gains, fees, actions and rounding; no double-counting. Dated reports include attribution, costs, drawdown and benchmarks. Goals never alter risk.
 
-## Technical delivery and validation
+## Delivery and validation
 
 Use new `public.bucks_` tables: metadata, experiments, batches/predictions, evidence/actions/outcomes, accounts/allocations, intents/fills/lots/cash, equity, achievements/reports. Owner-plus-entitlement reads, server-only writes, indexes, pagination/aggregates, append-only evidence, soft archival and private artifact access.
 
