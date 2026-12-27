@@ -4,9 +4,9 @@
 
 Implement after approval: an unattended external prediction runner, all 11 trained strategies, automated virtual buying/selling, real market evidence, ten-session forward grading, performance tracking, a glossy progress gauge, and achievement reports. No daily Colab operation.
 
-Virtual money exclusively. No brokerage connections, real orders, automatic promotion, paid infrastructure, or public publishing. Preserve existing models/candidates, holdings, training, stock emails, portal, and safety checks. Research simulation does not mean trading readiness. Historical predictions never count as forward observations.
+Virtual money only; no brokerage, real orders, promotion, paid infrastructure or publishing. Preserve existing models, holdings, training, emails, portal and gates. Research is not readiness; historical forecasts never count as forward.
 
-BucksHandoff.md supplies frozen policy v1, feature/calibration contracts, hashes, and historical reference results. SwingResults.zip is not yet supplied or inspected. Dependencies, artifact contents, data entitlement, and runner capacity require verification before activation.
+Use BucksHandoff.md policy/contracts/hashes. SwingResults.zip remains uninspected; verify artifacts, dependencies, data and runner access before activation.
 
 ## Architecture and isolation
 
@@ -50,7 +50,7 @@ Monthly universe: prior month-end top 500 by trailing 63-session median positive
 
 Implement scoped `bucks-prediction-intake` with server-bound owner. Publish deployed endpoint/examples during implementation. Require handoff receipt v1 fields, finite outputs/explicit failures, and completeness; return server-stamped receipt/status/counts.
 
-Finalize complete batches atomically; identical retries are idempotent, conflicts cannot replace receipts. Deadline: 15 minutes before next regular open, server-derived using exchange sessions. Late/missing forecasts remain visible but cannot create eligible grades or trades; never backfill them. Track every strategy’s universe and failures, not only picks. Receipt proves timing, not external inference integrity.
+Atomic batches: idempotent retries, no conflicting replacements. Server deadline: 15 minutes before next regular open. Late/missing forecasts stay visible, not eligible or backfilled. Track every strategy/universe/failure. Receipt proves timing, not inference integrity.
 
 ## 4. One ARM-funded primary portfolio
 
@@ -78,9 +78,9 @@ Freeze session IDs; gaps never compress ten held sessions. Preserve pending/late
 
 Independent comparison accounts each seed identical ARM/zero cash: individual models, holding ARM with actions, converted SPY after observed sale/settlement, and top-three 20-session momentum under matching universe/cost/funding/timing rules. Exclude them from gauge equity.
 
-Show coverage, matured/unresolved grades, gross/net returns, realized/unrealized profit, exposure, turnover, costs, drawdown, and benchmark-relative results. Separate overlapping prediction means from funded compounded returns. Include 30bp/50bp round-trip sensitivity, probability calibration, Ridge error metrics, and time-block uncertainty.
+Show coverage, grades/gaps, gross/net profit, exposure, turnover, costs, drawdown and benchmarks. Separate overlapping means from funded returns. Include 30bp/50bp sensitivity, calibration, Ridge errors and time-block uncertainty.
 
-Load verified historical summaries as labelled metadata only. Handoff reports no readiness certification, classifier AUC below 0.55, and unresolved historical limitations. Freeze research thresholds before future outcomes; unmet/unknown checks stay visible. Existing gates remain intact; research results never promote models or enable real trading.
+Historical summaries are metadata only. Handoff classifier AUC is below 0.55 with unresolved limitations, not readiness. Freeze prospective thresholds; show unmet/unknown checks. Preserve existing gates; never promote or enable real trading.
 
 ## 7. Glossy gauge, attribution, and achievements
 
@@ -96,4 +96,4 @@ Use new `public.bucks_` tables: metadata, experiments, batches/predictions, evid
 
 Test archive/inference parity, universe/features, deadlines/receipts, ten sessions, adjustments/actions, zero-cash settlement, 11-way split, conflicts, costs/retries/gaps, benchmarks, attribution, milestones and access. Verify existing model/portfolio/schedule isolation. Exercise runner and mobile/desktop app; report checks/manual steps.
 
-Deliver full runnable setup/recovery instructions. Until artifacts, credentials, SIP access, dependencies, private workflow, and on-time end-to-end dry run pass, show **Setup incomplete**; do not seed or claim automatic operation. Then seed once and label **Research only — virtual Bucks, no real orders**. Approval precedes implementation, migrations, and workflow activation.
+Deliver runnable setup/recovery instructions. Show **Setup incomplete** until artifacts, credentials, SIP, dependencies, workflow and on-time dry run pass; only then seed once. Label **Research only — virtual Bucks, no real orders**. Approval precedes implementation/activation.
