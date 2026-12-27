@@ -22,13 +22,13 @@ I read all audit files and recomputed summary totals. It contains summaries and 
 
 Last market observation: **December 24, 2026**; the December 25 request end does not alone indicate missing data.
 
-Other audit findings: 24,142 zero-volume price rows, including 217 in-universe rows; 13 member-months without positive-volume bars; 34 extra VIX dates outside the 2,509 SPY sessions.
+Audit also reports 24,142 zero-volume bars (217 in-universe), 13 member-months without positive-volume bars, and 34 extra VIX dates outside 2,509 SPY sessions.
 
 ## Comparison with the current ML architecture
 
 ### The targets are not interchangeable
 
-The current scorer anchors entry to the prediction-session close and exits at the close ten subsequent sessions later. Returns are percentage points. A label can be positive when final return exceeds 2 percentage points **or** interim maximum gain reaches 3 percentage points. The trainer maps positive to 1 and negative/flat to 0. An older historical labeling helper additionally checks target/stop flags.
+Current scoring is prediction-close to close ten subsequent sessions later, in percentage points. Positive means final return >2 percentage points **or** interim gain ≥3 percentage points; training maps positive to 1, negative/flat to 0. An older helper also checks target/stop flags.
 
 The historical audit instead defines:
 
@@ -101,13 +101,11 @@ Report ROC/PR-AUC, Brier/calibration, daily top-k returns, costs, turnover, draw
 
 Compare price/momentum and SPY/cash baselines using identical targets, dates, universe, costs, and funding. Missing historical news/rule inputs prevent faithful legacy-baseline reproduction; do not record a substitute as passing that gate.
 
-### 6. Affordable Colab experiment
+### 6. Affordable Colab run and handoff
 
-Start with validation and a bounded chronological smoke test, then regularized linear models and a small LightGBM run. Expand algorithms only after useful out-of-sample evidence; avoid large ten-model searches initially.
+Validate first, smoke-test chronologically, then try regularized linear models and small LightGBM. Avoid expensive ten-model searches. Use compact types/files, bounded workers, checkpoints, fixed seeds, and pinned versions; preserve all regimes and never tune on test results.
 
-Use compact working files, explicit types, bounded workers, checkpoints, fixed seeds, and pinned versions. Preserve years/regimes and never repeatedly select models using test results.
-
-Return the executed notebook/script, manifests, exclusions, split dates, held-out predictions, year/regime metrics, cost sensitivity, fitted preprocessing/calibrator, and artifact checksums. Include no credentials. Review artifact provenance before loading executable models; arbitrary pickles are unsafe.
+Return notebook/script, manifests, exclusions, splits, held-out predictions, year/regime metrics, cost sensitivity, preprocessing/calibrator, and checksums. Include no credentials; verify provenance before loading executable artifacts.
 
 ## Readiness and later paper trading
 
