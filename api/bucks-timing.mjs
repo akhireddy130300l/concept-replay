@@ -27,6 +27,9 @@ const timings = ["Random forest", "Forest + news", "Extra trees", "Ridge", "Elas
 const swingPacket = z.object({
   experiment:z.string().uuid(), kind:z.literal('swing'), through:z.literal('evening'),
   day:z.string().date(),
+  arm:z.object({inception:z.string().date(),shares:z.literal(1.718558),
+    initial:z.number().positive(),movement:z.number(),fee:z.number().positive(),
+    net:z.number().positive()}).strict().refine(a=>Math.abs(a.initial+a.movement-a.fee-a.net)<1e-7).optional(),
   rows:z.array(z.object({
     timing:z.enum(timings).optional(),
     model:z.string().min(1).max(60),
@@ -79,13 +82,13 @@ export default async function handler(req,res) {
     if (p.workflow_ref===swingWorkflow) {
       const result=swingPacket.safeParse(req.body);
       if (!result.success) return res.status(400).end();
-      const {experiment,day,rows}=result.data;
+      const {experiment,day,rows,arm}=result.data;
       const key='swing:'+experiment;
       const prior=await cache.get(key);
-      if (prior?.day>day || (prior?.rows?.length===605 && rows.length!==605)) return res.status(409).end();
-      await cache.set(key,{day,rows},{ttl:60*60*24*30});
+      if ((prior?.arm && !arm) || prior?.day>day || (prior?.rows?.length===605 && rows.length!==605)) return res.status(409).end();
+      await cache.set(key,{day,rows,arm},{ttl:60*60*24*30});
       const storedSwing=await cache.get(key);
-      if (storedSwing?.day!==day || storedSwing.rows?.length!==rows.length) return res.status(503).end();
+      if (storedSwing?.day!==day || storedSwing.rows?.length!==rows.length || storedSwing.arm?.net!==arm?.net) return res.status(503).end();
       return res.status(200).json({saved:true});
     }
     const parsed = packet.safeParse(req.body);

@@ -17,7 +17,7 @@ const tabs = ['Today','Comparison','Historical research','Performance','Swing st
 const dollars = (v: number | null) => v == null ? '—' : '$' + v.toFixed(4);
 const etDay = () => new Intl.DateTimeFormat('sv-SE', {timeZone:'America/New_York'}).format(new Date());
 
-type SwingReport = {day:string; rows:Array<{
+type SwingReport = {day:string; arm?:{inception:string; shares:number; initial:number; movement:number; fee:number; net:number}; rows:Array<{
   timing?:string; model:string; policy:string; symbol:string|null; age:number; action:'BUY'|'HOLD'|'EXIT'|'CASH';
   reason:string; value:number; trades:number; news:number|null; outlook:number|null; allocation:number;
   fill:null|{side:string; symbol:string; price:number; at:string; method:string};
@@ -27,13 +27,22 @@ function Swing({report}:{report:SwingReport|null}) {
   const [policy,select]=useState('Adaptive + news');
   const [timing,setTiming]=useState('Random forest');
   if (!report) return <p>Waiting for the first private evening summary.</p>;
+  const arm=report.arm;
   const options=Array.from(new Set(report.rows.map(r=>r.timing ?? 'Random forest')));
   const group=report.rows.filter(r=>(r.timing ?? 'Random forest')===timing);
   const rows=group.filter(r=>r.policy===policy);
   const baseline=report.rows.filter(r=>(r.timing ?? 'Random forest')==='Random forest' && r.policy===policy);
   const mean=(items:typeof rows)=>items.reduce((sum,r)=>sum+r.value,0)/items.length;
   return <>
-    <p className="my-3 text-sm">Session ending {report.day} · 11 selectors × 5 holding rules × {options.length} timing {options.length===1?'method':'methods'} · {report.rows.length} accounts. Each account starts with 100 virtual Bucks. These balances stay separate from your portfolio.</p>
+    <p className="my-3 text-sm">Session ending {report.day} · 11 selectors × 5 holding rules × {options.length} timing {options.length===1?'method':'methods'} · {report.rows.length} accounts. Each account is a separate comparison. These balances never add to your portfolio.</p>
+    {arm ? <section className="mb-4 rounded-xl border p-4 text-sm">
+      <h3 className="font-medium">Starting investment · {arm.shares.toFixed(6)} ARM shares · {arm.inception}</h3>
+      <dl className="my-3 grid grid-cols-2 gap-3 tabular-nums md:grid-cols-4">
+        {([['Starting value',arm.initial],['ARM price change',arm.movement],['Sale cost',-arm.fee],['Net per account',arm.net]] as const).map(([label,value])=>
+          <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="font-semibold">{value.toFixed(2)} Bucks</dd></div>)}
+      </dl>
+      <p className="text-xs text-muted-foreground">Each strategy uses a virtual copy of the original sale proceeds. The sale cost is included once.</p>
+    </section> : <p className="mb-3 text-sm">Legacy comparison · awaiting ARM-based balances.</p>}
     {options.length>1 && <section className="mb-5 rounded-xl border p-4 text-sm">
       <label className="flex flex-wrap items-center gap-3 font-medium">Entry and exit timing
         <select className="rounded-lg border bg-background px-3 py-2" value={timing} onChange={e=>setTiming(e.target.value)}>
