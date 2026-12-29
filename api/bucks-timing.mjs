@@ -24,9 +24,21 @@ const packet = z.object({
 const swingWorkflow = workflow.replace('seller-checkpoints.yml','bucks-forward.yml');
 const symbol = z.string().regex(/^[A-Z][A-Z0-9.-]{0,9}$/);
 const timings = ["Random forest", "Forest + news", "Extra trees", "Ridge", "Elastic net", "Gradient boosting", "Histogram boosting", "Decision tree", "Neighbors", "Neural network", "Median ensemble"];
+const votePacket=z.object({
+  leader:symbol.nullable(),share:z.number().min(0).max(1),selectors:z.number().int().min(0).max(11),
+  sessions:z.number().int().nonnegative(),trades:z.number().int().nonnegative(),
+  action:z.enum(['BUY','HOLD','EXIT','CASH']),symbol:symbol.nullable(),reason:z.string().max(120),
+  value:z.number().nonnegative(),chosen:z.string().min(1).max(60).nullable(),
+  policy:z.enum(['5 sessions','10 sessions','20 sessions','Adaptive','Adaptive + news']),
+  timing:z.enum(timings),
+  fill:z.object({side:z.enum(['Bought','Sold']),symbol,price:z.number().positive(),
+    at:clock,method:z.enum(['Time fallback','Intraday forecast','Insufficient data'])}).strict().nullable()
+}).strict().refine(v=>(v.action==='CASH')===(v.symbol===null) &&
+  (!v.chosen || v.sessions>=60) && (v.action!=='BUY' || (v.leader===v.symbol && v.selectors>=3 && v.share>=.25)));
 const swingPacket = z.object({
   experiment:z.string().uuid(), kind:z.literal('swing'), through:z.literal('evening'),
   day:z.string().date(),
+  vote:votePacket.optional(),
   arm:z.object({inception:z.string().date(),shares:z.literal(1.718558),
     initial:z.number().positive(),movement:z.number(),fee:z.number().positive(),
     net:z.number().positive()}).strict().refine(a=>Math.abs(a.initial+a.movement-a.fee-a.net)<1e-7).optional(),
@@ -82,13 +94,15 @@ export default async function handler(req,res) {
     if (p.workflow_ref===swingWorkflow) {
       const result=swingPacket.safeParse(req.body);
       if (!result.success) return res.status(400).end();
-      const {experiment,day,rows,arm}=result.data;
+      const {experiment,day,rows,arm,vote}=result.data;
+      if (vote && (!arm || rows.length!==605 || (vote.chosen && !rows.some(r=>r.model===vote.chosen))))
+        return res.status(400).end();
       const key='swing:'+experiment;
       const prior=await cache.get(key);
-      if ((prior?.arm && !arm) || prior?.day>day || (prior?.rows?.length===605 && rows.length!==605)) return res.status(409).end();
-      await cache.set(key,{day,rows,arm},{ttl:60*60*24*30});
+      if ((prior?.vote && !vote) || (prior?.arm && !arm) || prior?.day>day || (prior?.rows?.length===605 && rows.length!==605)) return res.status(409).end();
+      await cache.set(key,{day,rows,arm,vote},{ttl:60*60*24*30});
       const storedSwing=await cache.get(key);
-      if (storedSwing?.day!==day || storedSwing.rows?.length!==rows.length || storedSwing.arm?.net!==arm?.net) return res.status(503).end();
+      if (storedSwing?.day!==day || storedSwing.rows?.length!==rows.length || storedSwing.arm?.net!==arm?.net || storedSwing.vote?.sessions!==vote?.sessions) return res.status(503).end();
       return res.status(200).json({saved:true});
     }
     const parsed = packet.safeParse(req.body);
