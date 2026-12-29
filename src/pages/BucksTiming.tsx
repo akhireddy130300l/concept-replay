@@ -13,18 +13,54 @@ type Snapshot = {
 };
 const names = ['Open','Close','Technical','Forest + news'];
 const labels = ['Opening price','Closing price','10-minute reversal','Random forest + news'];
-const tabs = ['Today','Comparison','Historical research','Performance'];
+const tabs = ['Today','Comparison','Historical research','Performance','Swing study'];
 const dollars = (v: number | null) => v == null ? '—' : '$' + v.toFixed(4);
 const etDay = () => new Intl.DateTimeFormat('sv-SE', {timeZone:'America/New_York'}).format(new Date());
 
-async function loadReports(): Promise<Snapshot[]> {
+type SwingReport = {day:string; rows:Array<{
+  model:string; policy:string; symbol:string|null; age:number; action:'BUY'|'HOLD'|'EXIT'|'CASH';
+  reason:string; value:number; trades:number; news:number|null; outlook:number|null; allocation:number;
+  fill:null|{side:string; symbol:string; price:number; at:string; method:string};
+}>};
+
+function Swing({report}:{report:SwingReport|null}) {
+  const [policy,select]=useState('Adaptive + news');
+  if (!report) return <p>Waiting for the first private evening summary.</p>;
+  const rows=report.rows.filter(r=>r.policy===policy);
+  return <>
+    <p className="my-3 text-sm">Session ending {report.day} · 11 models × 5 holding rules. Each account starts with 100 virtual Bucks. These balances stay separate from your portfolio.</p>
+    <p className="mb-2 text-xs text-muted-foreground">Select a holding rule to inspect its 11 accounts. Each card shows their average balance after simulated costs.</p>
+    <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
+      {['5 sessions','10 sessions','20 sessions','Adaptive','Adaptive + news'].map(p=>{
+        const average=report.rows.filter(r=>r.policy===p).reduce((sum,r)=>sum+r.value,0)/11;
+        return <button type="button" key={p} aria-pressed={policy===p} onClick={()=>select(p)}
+          className={'rounded-xl border p-3 text-left text-xs '+(policy===p?'border-primary bg-primary/5':'')}>
+          {p}<strong className="mt-2 block text-lg tabular-nums">{average.toFixed(2)}</strong>
+        </button>;
+      })}
+    </div>
+    <p className="my-4 text-sm text-muted-foreground">Decisions at the close apply from the next trading session. Adaptive rules review prices daily and target an exit by session 30. The news rule also checks headline keywords. Missing prices can delay a sale.</p>
+    <div className="grid gap-3 md:grid-cols-2">{rows.map(r=>
+      <article key={r.model} className="rounded-xl border p-4 text-sm">
+        <div className="flex justify-between gap-2"><strong>{r.model} · {r.symbol ?? 'Cash'}</strong><span>{r.value.toFixed(2)} Bucks</span></div>
+        <p className="mt-2 font-medium text-primary">{({BUY:'Buy queued',EXIT:'Sale queued',HOLD:'Hold',CASH:'Cash'})[r.action]} · {r.reason}</p>
+        <p className="my-1 text-xs">{r.age} sessions held · {r.action==='BUY'?'Target':'Invested'} {(100*r.allocation).toFixed(1)}% · {r.trades} completed sales</p>
+        {r.fill && <p>{r.fill.side} {r.fill.symbol} at {dollars(r.fill.price)} · {r.fill.at} ET · {r.fill.method}</p>}
+        {policy.startsWith('Adaptive') && <p className="text-xs text-muted-foreground">3-session forecast {r.outlook==null?'unavailable':(100*r.outlook).toFixed(2)+'%'}
+          {policy==='Adaptive + news' && ' · Headlines '+(r.news==null?'unavailable':r.news>0?'positive':r.news<0?'negative':'neutral or none')}</p>}
+      </article>)}</div>
+    <p className="mt-4 text-xs text-muted-foreground">Evening replay using SIP daily prices and IEX five-minute bars. Simulated cost of 0.075% per side. A queued decision is not a completed transaction.</p>
+  </>;
+}
+
+async function loadReports(): Promise<{records:Snapshot[];swing:SwingReport|null}> {
   const {data} = await supabase.auth.getSession();
   if (!data.session) throw Error('Session expired');
   const response = await fetch('/api/bucks-timing', {
     headers:{Authorization:'Bearer ' + data.session.access_token}, cache:'no-store', redirect:'error'
   });
   if (!response.ok) throw Error('Reports unavailable');
-  return (await response.json()).records;
+  return response.json();
 }
 
 function Comparison({last}:{last:Snapshot}) {
@@ -89,22 +125,23 @@ export default function BucksTiming({experiment}:{experiment?:string}) {
   const [tab,setTab]=useState(0);
   const query=useQuery({queryKey:['timing-reports',experiment],queryFn:loadReports,
     enabled:!!experiment && tab!==2,refetchInterval:300000,retry:1});
-  const all=query.data ?? [];
+  const all=query.data?.records ?? [];
   const last=all.at(-1);
   const today=etDay();
   const sameStock=all.filter(r=>r.symbol===last?.symbol);
   const records=sameStock.filter(r=>r.day===today);
   return <>
-    <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-4">
+    <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-5">
       {tabs.map((t,i)=><button key={t} type="button" aria-pressed={tab===i} onClick={()=>setTab(i)}
         className={'rounded-lg px-2 py-2 text-xs font-medium sm:text-sm '+(tab===i?'bg-background shadow-sm':'text-muted-foreground')}>{t}</button>)}
     </div>
     {tab===2 ? <TimingStudy/> : <section className="glass-card p-4 sm:p-6">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-xl font-semibold">{last?.symbol ?? 'Swing research'} · {tabs[tab]}</h2>
+        <h2 className="text-xl font-semibold">{tab===4?'Swing study':(last?.symbol ?? 'Swing research')+' · '+tabs[tab]}</h2>
         {experiment && <button type="button" className="text-sm text-primary" disabled={query.isFetching}
           onClick={()=>query.refetch()}>{query.isFetching?'Updating…':'Refresh results'}</button>}
       </div>
+      {tab===4 ? (query.isError ? <p role="alert">Private report unavailable. Try refreshing.</p> : !experiment ? <p>Set up Bucks first.</p> : query.isPending ? <p>Loading study…</p> : <Swing report={query.data?.swing ?? null}/>) : <>
       <p className="mb-4 mt-2 text-sm text-muted-foreground">Each strategy starts with its own virtual share held overnight. It can sell once. A later check can revise the replay without creating another sale. No portfolio orders.</p>
       {last && <p className="mb-4 rounded-xl bg-muted p-3 text-sm">Latest {last.final?'closing':'partial'} replay · {last.day} through {last.through} ET · IEX · {last.evaluated} checks · {last.sessions} training sessions</p>}
       {!experiment ? <p>Set up a Bucks experiment to view its checkpoints.</p> : query.isError ? <p role="alert">Unable to refresh private timing data. Try again or check GitHub Actions.</p>
@@ -112,7 +149,7 @@ export default function BucksTiming({experiment}:{experiment?:string}) {
         : tab===0 && !records.length ? <p>No checkpoints received for {today} ET yet. The first weekday check is scheduled for 9:38 AM ET.</p>
         : !last ? <p>Waiting for the first checkpoint.</p>
         : tab===0 ? <Timeline records={records}/> : tab===1 ? <Comparison last={last}/> : <Performance records={sameStock}/>}
-      <p className="mt-5 text-xs text-muted-foreground">Periodic five-minute bar replays · All times Eastern · 0.075% simulated cost. Recent results are cached and can expire. Historical research uses a separate sample.</p>
+      <p className="mt-5 text-xs text-muted-foreground">Periodic five-minute bar replays · All times Eastern · 0.075% simulated cost. Recent results are cached and can expire. Historical research uses a separate sample.</p></>}
     </section>}
   </>;
 }

@@ -21,6 +21,25 @@ const packet = z.object({
   rows: z.array(row).length(4).refine(rs => new Set(rs.map(r=>r.name)).size === 4)
 }).strict();
 
+const swingWorkflow = workflow.replace('seller-checkpoints.yml','bucks-forward.yml');
+const symbol = z.string().regex(/^[A-Z][A-Z0-9.-]{0,9}$/);
+const swingPacket = z.object({
+  experiment:z.string().uuid(), kind:z.literal('swing'), through:z.literal('evening'),
+  day:z.string().date(),
+  rows:z.array(z.object({
+    model:z.string().min(1).max(60),
+    policy:z.enum(['5 sessions','10 sessions','20 sessions','Adaptive','Adaptive + news']),
+    symbol:symbol.nullable(), age:z.number().int().nonnegative(),
+    action:z.enum(['BUY','HOLD','EXIT','CASH']), reason:z.string().max(120),
+    value:z.number().nonnegative(), trades:z.number().int().nonnegative(),
+    news:z.number().int().min(-1).max(1).nullable(), outlook:z.number().nullable(),
+    allocation:z.number().min(0).max(1),
+    fill:z.object({side:z.enum(['Bought','Sold']),symbol,price:z.number().positive(),
+      at:clock,method:z.enum(['Time fallback','Intraday forecast'])}).strict().nullable()
+  }).strict()).length(55).refine(rs=>new Set(rs.map(r=>r.model)).size===11 &&
+    new Set(rs.map(r=>JSON.stringify([r.model,r.policy]))).size===55)
+}).strict();
+
 async function owner(auth) {
   const url = new URL('/functions/v1/bucks-control', process.env.VITE_SUPABASE_URL);
   const response = await fetch(url, {
@@ -41,16 +60,27 @@ export default async function handler(req,res) {
     if (req.method === 'GET') {
       const id = await owner(auth);
       if (!id) return res.status(403).end();
-      return res.status(200).json({records: await cache.get(id) ?? []});
+      return res.status(200).json({records: await cache.get(id) ?? [], swing: await cache.get('swing:'+id) ?? null});
     }
     if (req.method !== 'POST') return res.status(405).end();
     const verified = await jwtVerify(auth.slice(7),keys,{
       issuer,audience,algorithms:['RS256'],maxTokenAge:'5m',requiredClaims:['exp'],
     }).catch(()=>null);
     const p = verified?.payload;
-    if (!p || p.repository_id !== '1513457220' || p.workflow_ref !== workflow ||
+    if (!p || p.repository_id !== '1513457220' || ![workflow,swingWorkflow].includes(p.workflow_ref) ||
         p.ref !== 'refs/heads/main' || !['push','schedule','workflow_dispatch'].includes(p.event_name))
       return res.status(403).end();
+    if (p.workflow_ref===swingWorkflow) {
+      const result=swingPacket.safeParse(req.body);
+      if (!result.success) return res.status(400).end();
+      const {experiment,day,rows}=result.data;
+      const key='swing:'+experiment;
+      const prior=await cache.get(key);
+      if (prior?.day>day) return res.status(409).end();
+      await cache.set(key,{day,rows},{ttl:60*60*24*30});
+      if ((await cache.get(key))?.day!==day) return res.status(503).end();
+      return res.status(200).json({saved:true});
+    }
     const parsed = packet.safeParse(req.body);
     if (!parsed.success) return res.status(400).end();
     const {experiment,...entry} = parsed.data;
