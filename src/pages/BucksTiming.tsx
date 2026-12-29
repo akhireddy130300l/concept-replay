@@ -157,19 +157,29 @@ function Performance({records}:{records:Snapshot[]}) {
   </>;
 }
 
-export default function BucksTiming({experiment}:{experiment?:string}) {
-  const [tab,setTab]=useState(0);
+export default function BucksTiming({experiment,expanded}:{experiment?:string;expanded?:boolean}) {
+  const [tab,setTab]=useState(4);
   const query=useQuery({queryKey:['timing-reports',experiment],queryFn:loadReports,
-    enabled:!!experiment && tab!==2,refetchInterval:300000,retry:1});
+    enabled:!!experiment,refetchInterval:300000,retry:1});
   const all=query.data?.records ?? [];
   const last=all.at(-1);
   const today=etDay();
   const sameStock=all.filter(r=>r.symbol===last?.symbol);
   const records=sameStock.filter(r=>r.day===today);
-  return <>
+  const study=query.data?.swing;
+  const sales=study?.rows.reduce((count,r)=>count+r.trades,0);
+  return <details open={expanded || undefined} className="glass-card mt-4 p-4 sm:p-5">
+    <summary className="cursor-pointer text-sm font-semibold">
+      Research details
+      <span className="ml-2 text-xs font-normal text-muted-foreground">
+        {query.isError?'Report unavailable':study?study.rows.length+' comparisons · '+study.day:'Separate from your balance'}
+      </span>
+    </summary>
+    <p className="my-4 text-sm text-muted-foreground">The portfolio uses 11 strategies. These studies test alternatives independently. They do not vote on trades or add to your balance.
+      {study && sales===0?' No swing sales have completed yet.':''}</p>
     <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-5">
-      {tabs.map((t,i)=><button key={t} type="button" aria-pressed={tab===i} onClick={()=>setTab(i)}
-        className={'rounded-lg px-2 py-2 text-xs font-medium sm:text-sm '+(tab===i?'bg-background shadow-sm':'text-muted-foreground')}>{t}</button>)}
+      {[4,0,1,3,2].map(i=><button key={i} type="button" aria-pressed={tab===i} onClick={()=>setTab(i)}
+        className={'rounded-lg px-2 py-2 text-xs font-medium sm:text-sm '+(tab===i?'bg-background shadow-sm':'text-muted-foreground')}>{i===0?'ARM replay':tabs[i]}</button>)}
     </div>
     {tab===2 ? <TimingStudy/> : <section className="glass-card p-4 sm:p-6">
       <div className="flex items-center justify-between gap-2">
@@ -187,5 +197,5 @@ export default function BucksTiming({experiment}:{experiment?:string}) {
         : tab===0 ? <Timeline records={records}/> : tab===1 ? <Comparison last={last}/> : <Performance records={sameStock}/>}
       <p className="mt-5 text-xs text-muted-foreground">Periodic five-minute bar replays · All times Eastern · 0.075% simulated cost. Recent results are cached and can expire. Historical research uses a separate sample.</p></>}
     </section>}
-  </>;
+  </details>;
 }
