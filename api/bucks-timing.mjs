@@ -23,10 +23,12 @@ const packet = z.object({
 
 const swingWorkflow = workflow.replace('seller-checkpoints.yml','bucks-forward.yml');
 const symbol = z.string().regex(/^[A-Z][A-Z0-9.-]{0,9}$/);
+const timings = ["Random forest", "Forest + news", "Extra trees", "Ridge", "Elastic net", "Gradient boosting", "Histogram boosting", "Decision tree", "Neighbors", "Neural network", "Median ensemble"];
 const swingPacket = z.object({
   experiment:z.string().uuid(), kind:z.literal('swing'), through:z.literal('evening'),
   day:z.string().date(),
   rows:z.array(z.object({
+    timing:z.enum(timings).optional(),
     model:z.string().min(1).max(60),
     policy:z.enum(['5 sessions','10 sessions','20 sessions','Adaptive','Adaptive + news']),
     symbol:symbol.nullable(), age:z.number().int().nonnegative(),
@@ -35,9 +37,13 @@ const swingPacket = z.object({
     news:z.number().int().min(-1).max(1).nullable(), outlook:z.number().nullable(),
     allocation:z.number().min(0).max(1),
     fill:z.object({side:z.enum(['Bought','Sold']),symbol,price:z.number().positive(),
-      at:clock,method:z.enum(['Time fallback','Intraday forecast'])}).strict().nullable()
-  }).strict()).length(55).refine(rs=>new Set(rs.map(r=>r.model)).size===11 &&
-    new Set(rs.map(r=>JSON.stringify([r.model,r.policy]))).size===55)
+      at:clock,method:z.enum(['Time fallback','Intraday forecast','Insufficient data'])}).strict().nullable()
+  }).strict()).max(605).refine(rs=>{
+    const legacy=rs.length===55;
+    return (legacy || rs.length===605) && rs.every(r=>legacy === (r.timing===undefined)) &&
+      new Set(rs.map(r=>r.model)).size===11 &&
+      new Set(rs.map(r=>JSON.stringify([r.model,r.policy,r.timing]))).size===rs.length;
+  })
 }).strict();
 
 async function owner(auth) {
@@ -76,9 +82,10 @@ export default async function handler(req,res) {
       const {experiment,day,rows}=result.data;
       const key='swing:'+experiment;
       const prior=await cache.get(key);
-      if (prior?.day>day) return res.status(409).end();
+      if (prior?.day>day || (prior?.rows?.length===605 && rows.length!==605)) return res.status(409).end();
       await cache.set(key,{day,rows},{ttl:60*60*24*30});
-      if ((await cache.get(key))?.day!==day) return res.status(503).end();
+      const storedSwing=await cache.get(key);
+      if (storedSwing?.day!==day || storedSwing.rows?.length!==rows.length) return res.status(503).end();
       return res.status(200).json({saved:true});
     }
     const parsed = packet.safeParse(req.body);

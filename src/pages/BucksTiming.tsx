@@ -18,21 +18,48 @@ const dollars = (v: number | null) => v == null ? '—' : '$' + v.toFixed(4);
 const etDay = () => new Intl.DateTimeFormat('sv-SE', {timeZone:'America/New_York'}).format(new Date());
 
 type SwingReport = {day:string; rows:Array<{
-  model:string; policy:string; symbol:string|null; age:number; action:'BUY'|'HOLD'|'EXIT'|'CASH';
+  timing?:string; model:string; policy:string; symbol:string|null; age:number; action:'BUY'|'HOLD'|'EXIT'|'CASH';
   reason:string; value:number; trades:number; news:number|null; outlook:number|null; allocation:number;
   fill:null|{side:string; symbol:string; price:number; at:string; method:string};
 }>};
 
 function Swing({report}:{report:SwingReport|null}) {
   const [policy,select]=useState('Adaptive + news');
+  const [timing,setTiming]=useState('Random forest');
   if (!report) return <p>Waiting for the first private evening summary.</p>;
-  const rows=report.rows.filter(r=>r.policy===policy);
+  const options=Array.from(new Set(report.rows.map(r=>r.timing ?? 'Random forest')));
+  const group=report.rows.filter(r=>(r.timing ?? 'Random forest')===timing);
+  const rows=group.filter(r=>r.policy===policy);
+  const baseline=report.rows.filter(r=>(r.timing ?? 'Random forest')==='Random forest' && r.policy===policy);
+  const mean=(items:typeof rows)=>items.reduce((sum,r)=>sum+r.value,0)/items.length;
   return <>
-    <p className="my-3 text-sm">Session ending {report.day} · 11 models × 5 holding rules. Each account starts with 100 virtual Bucks. These balances stay separate from your portfolio.</p>
+    <p className="my-3 text-sm">Session ending {report.day} · 11 selectors × 5 holding rules × {options.length} timing {options.length===1?'method':'methods'} · {report.rows.length} accounts. Each account starts with 100 virtual Bucks. These balances stay separate from your portfolio.</p>
+    {options.length>1 && <section className="mb-5 rounded-xl border p-4 text-sm">
+      <label className="flex flex-wrap items-center gap-3 font-medium">Entry and exit timing
+        <select className="rounded-lg border bg-background px-3 py-2" value={timing} onChange={e=>setTiming(e.target.value)}>
+          {options.map(t=><option key={t}>{t}</option>)}
+        </select>
+      </label>
+      <p className="mt-2 text-xs text-muted-foreground">Each method uses the same stock picks and holding rules. Forest + news adjusts forecasts with headline keywords when available. The ensemble uses the median of nine price models.</p>
+      <details className="mt-3"><summary className="cursor-pointer">Compare timing methods · {policy}</summary>
+        <div className="overflow-x-auto"><table className="mt-3 w-full text-left text-xs tabular-nums">
+          <thead><tr><th>Method</th><th>Mean Bucks</th><th>Vs. forest</th><th>Sales</th></tr></thead>
+          <tbody>{options.map(t=>{
+            const accounts=report.rows.filter(r=>r.policy===policy && r.timing===t);
+            const delta=mean(accounts)-mean(baseline);
+            return <tr key={t} className={t===timing?'bg-primary/5 font-medium':'border-t'}>
+              <td className="py-2">{t}</td><td>{mean(accounts).toFixed(4)}</td>
+              <td>{delta>0?'+':''}{delta.toFixed(4)}</td><td>{accounts.reduce((n,r)=>n+r.trades,0)}</td>
+            </tr>;
+          })}</tbody>
+        </table></div>
+        <p className="mt-2 text-xs text-muted-foreground">Each mean covers 11 accounts. Results include simulated costs. Early differences can be due to chance.</p>
+      </details>
+    </section>}
     <p className="mb-2 text-xs text-muted-foreground">Select a holding rule to inspect its 11 accounts. Each card shows their average balance after simulated costs.</p>
     <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
       {['5 sessions','10 sessions','20 sessions','Adaptive','Adaptive + news'].map(p=>{
-        const average=report.rows.filter(r=>r.policy===p).reduce((sum,r)=>sum+r.value,0)/11;
+        const average=mean(group.filter(r=>r.policy===p));
         return <button type="button" key={p} aria-pressed={policy===p} onClick={()=>select(p)}
           className={'rounded-xl border p-3 text-left text-xs '+(policy===p?'border-primary bg-primary/5':'')}>
           {p}<strong className="mt-2 block text-lg tabular-nums">{average.toFixed(2)}</strong>
