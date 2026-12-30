@@ -54,3 +54,7 @@ verify_jwt = false
 
 [functions.send-american-word-recap]
 verify_jwt = false
+
+# This function authenticates a dedicated Vault secret before any work.
+[functions.bucks-watchdog]
+verify_jwt = false
