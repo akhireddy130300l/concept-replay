@@ -9,3 +9,12 @@ Deno.test('weekly and daily columns, missing history, safe handoff',()=>{
   if(data.length!==1 || data[0].ticker!=='PTC' || JSON.stringify(data).includes('private') ||
      decodeMail(marker+marker).length || decodeMail('<!--bucks-v1:bad-->').length) throw Error('mail');
 });
+Deno.test('price levels, analyst and risk codes stay bounded',()=>{
+  const [r]=decodeMail(encodeMail([{ticker:'ARM',price:100,lowerWatch:97,upperWatch:120,
+    riskRewardRaw:6.67,analystLabel:'Buy',riskFlags:['Fading from high','private','Since-listing data'],
+    sevenDayPct:88,twentyDayPct:Infinity}],[{ticker:'ARM',status:'selected',newsScore:2,riskScore:3}]));
+  const data=JSON.parse(JSON.stringify(r));
+  if(data.lowerWatch!==97 || data.upperWatch!==120 || data.riskRewardRaw!==6.67 ||
+    data.analystLabel!=='Buy' || data.riskFlags.length!==2 || 'sevenDayPct' in data ||
+    'twentyDayPct' in data || JSON.stringify(r).includes('private')) throw Error('unsafe context');
+});
