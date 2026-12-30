@@ -178,7 +178,7 @@ export default function BucksTiming({experiment,expanded}:{experiment?:string;ex
   return <>
     {study && vote && <section className="glass-card mt-4 p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold">Combined strategy <span className="text-xs font-normal text-muted-foreground">· Simulation · {study.day}</span></h2>
+        <h2 className="font-semibold">Consensus Portfolio <span className="text-xs font-normal text-muted-foreground">· Simulation · {study.day}</span></h2>
         <span className="text-sm tabular-nums">{vote.value.toFixed(2)} Bucks · separate account</span>
       </div>
       <p className="mt-3 text-sm"><strong className="text-primary">{({BUY:'Buy queued',HOLD:'Holding',EXIT:'Sale queued',CASH:'In cash'})[vote.action]} {vote.symbol}</strong> · {vote.reason}</p>
@@ -196,12 +196,12 @@ export default function BucksTiming({experiment,expanded}:{experiment?:string;ex
         {query.isError?'Report unavailable':study?study.rows.length+' comparisons · '+study.day:'Separate from your balance'}
       </span>
     </summary>
-    <p className="my-4 text-sm text-muted-foreground">The main portfolio uses 11 strategies. The combined simulation counts each swing account’s buy or hold as support for a stock. Exit and cash count toward cash. The separate ARM replay and historical studies do not vote or affect either balance.
+    <p className="my-4 text-sm text-muted-foreground">The 11-Model Portfolio splits its funds across 11 strategies. The Consensus Portfolio counts each swing account’s buy or hold as support for a stock. Exit and cash count toward cash. The separate ARM replay and historical studies do not vote or affect either balance.
       {study && sales===0?' No swing sales have completed yet.':''}</p>
     {vote && <div className="mb-4 space-y-2 text-sm">
       <p>For entry, a stock needs 25% support from at least three selectors and a five percentage point lead. A cash majority blocks entry. Orders can fill from the next session. Support below 10% queues an exit.</p>
       <p>After 60 sessions, accounts with five completed sales can earn up to 50% extra voting weight. The highest positive return minus maximum drawdown among eligible supporters selects the holding and timing rules at entry. Otherwise the simulation uses Adaptive and Median ensemble. Rules stay fixed during the trade.</p>
-      <p>Combined account · {vote.trades} completed sales · {vote.sessions<60?'Equal voting during the first 60 sessions':'Performance weighting enabled'}</p>
+      <p>Consensus Portfolio · {vote.trades} completed sales · {vote.sessions<60?'Equal voting during the first 60 sessions':'Performance weighting enabled'}</p>
     </div>}
     <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-5">
       {[4,0,1,3,2].map(i=><button key={i} type="button" aria-pressed={tab===i} onClick={()=>setTab(i)}
