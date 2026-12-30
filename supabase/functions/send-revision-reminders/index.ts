@@ -1,3 +1,4 @@
+import { encodeMail, periods } from "../_shared/bucks/market-mail.ts";
 import { GEMINI_TEXT_MODEL, GEMINI_SEARCH_MODEL } from "../_shared/gemini-models.ts";
 import { geminiChatCompletion } from "../_shared/gemini-direct.ts";
 import { sealCapability } from "../_shared/secure-capability.ts";
@@ -2552,8 +2553,7 @@ async function generateTopicDescription(topic: string, preview = false): Promise
             ticker: g.symbol,
             company: g.companyName,
             price: g.priceRaw,
-            oneDayPct: g.percentGainRaw,
-            sevenDayPct: g.periodLabel === "7-day" ? g.todayChangeRaw : undefined,
+            ...periods(g),
             volumeRatio: undefined,
             marketCap: g.marketCapRaw,
             analystLabel: g.averageAnalystRating,
@@ -2593,6 +2593,10 @@ async function generateTopicDescription(topic: string, preview = false): Promise
           console.warn("Model view lookup failed (non-fatal):", mvErr);
         }
         swingHtml = buildSwingSectionsHTML(swing, APP_BASE_URL, modelViewHtml);
+        if (!preview && !swing.unavailableReason) {
+          try { swingHtml += encodeMail(inputs, swing.all); }
+          catch { console.warn("Optional research context unavailable"); }
+        }
       } catch (err) {
         console.error("Swing Trader Watch failed (non-fatal):", err);
         swingHtml = `<div style="margin:14px 0;padding:12px;background:#fef2f2;border:1px solid #fecaca;border-radius:10px;font-size:12px;color:#7f1d1d;">🎯 Swing Trader Watch is temporarily unavailable for this run. The rest of this email is unchanged.</div>`;
