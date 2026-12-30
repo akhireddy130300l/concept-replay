@@ -18,7 +18,7 @@ type Intent={session:string,type:'buy'|'sell',ticker:string,budget?:string};
 export type Account={id:string,primary:boolean,model:string,cash:string,pending:{amount:string,available:string,kind?:'sale'|'dividend'}[],lots:Lot[],intents:Intent[],initial:string,legacy:string,conversion:string,fees:string,actions:string[],equity:string|null,peak:string,drawdown:number};
 export type State={inception?:string,initial?:string,last_session?:string,accounts:Account[],level:number,primary_peak:string,history:{session:string,equity:string|null,drawdown:number}[],reports:unknown[],issues:string[],run_hash?:string,comparison_history?:{session:string,values:Record<string,string|null>}[]};
 export const emptyState=():State=>({accounts:[],level:1,primary_peak:'0',history:[],reports:[],issues:[]});
-export function simulate(previous:State,session:string,bars:Bar[],forecasts:Record<string,Forecast[]>,accepted:boolean){
+export function simulate(previous:State,session:string,bars:Bar[],forecasts:Record<string,Forecast[]>,accepted:boolean,mailVeto:Record<string,string[]>={}){
  const s=structuredClone(previous);s.issues=[];const ledger:any[]=[];const reports:any[]=[];const map=new Map(bars.filter(b=>b.session===session).map(b=>[b.ticker,b]));
  const usable=(ticker:string)=>{const b=map.get(ticker);return b&&b.volume>0&&b.open>0&&b.close>0&&b.actions_complete&&!b.actions.some(a=>a.type==='unsupported')?b:null;};
  const event=(a:Account,type:string,details:any)=>ledger.push({key:`${session}:${a.id}:${type}:${ledger.length}`,account:a.id,primary:a.primary,type,...details});
@@ -44,7 +44,13 @@ export function simulate(previous:State,session:string,bars:Bar[],forecasts:Reco
  if(!accepted||!rows?.some(r=>r.value!==null&&!r.failure))continue;
  if(a.lots.some(l=>l.legacy)){if(!a.intents.some(i=>i.type==='sell'))a.intents.push({session:nextSession(session),type:'sell',ticker:'ARM'});continue;}
  if(a.lots.length||a.intents.length||a.pending.some(p=>p.kind!=='dividend')||q(a.cash)<minimumBudget(a))continue;
- const picks=rows.filter((r,i,all)=>r.value!==null&&!r.failure&&all.findIndex(x=>x.ticker===r.ticker)===i).sort((x,y)=>y.value!-x.value!||x.ticker.localeCompare(y.ticker)).slice(0,a.model==='SPY'?1:3);if(!picks.length)continue;const budget=text(q(a.cash)/BigInt(picks.length));if(q(budget)<minimumBudget(a))continue;for(const r of picks)a.intents.push({session:nextSession(session),type:'buy',ticker:r.ticker,budget});
+ const picks=rows.filter((r,i,all)=>r.value!==null&&!r.failure&&all.findIndex(x=>x.ticker===r.ticker)===i).sort((x,y)=>y.value!-x.value!||x.ticker.localeCompare(y.ticker)).slice(0,a.model==='SPY'?1:3);if(!picks.length)continue;const budget=text(q(a.cash)/BigInt(picks.length));if(q(budget)<minimumBudget(a))continue;for(const r of picks){
+   // Leave the vetoed allocation in cash. Preserve benchmark and comparison orders.
+   if(a.primary && mailVeto[a.model]?.includes(r.ticker)){
+     event(a,'skip',{ticker:r.ticker,reason:'validated_mail_filter'});continue;
+   }
+   a.intents.push({session:nextSession(session),type:'buy',ticker:r.ticker,budget});
+ }
  }
  const primary=s.accounts.filter(a=>a.primary);const complete=primary.every(a=>a.equity!==null);const equity=complete?text(primary.reduce((n,a)=>n+q(a.equity!),0n)):null;
  let drawdown=0;if(equity){if(q(equity)>q(s.primary_peak))s.primary_peak=equity;drawdown=Number(q(s.primary_peak)-q(equity))/Number(q(s.primary_peak));}
